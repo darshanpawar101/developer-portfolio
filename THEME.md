@@ -8,20 +8,20 @@ Portable design-system reference extracted from this project. Use it to apply th
 
 | Attribute | Value |
 |-----------|-------|
-| **Name** | Calm Systems |
-| **Mood** | Polished, technical, restrained — product-quality interfaces with engineering depth |
-| **Palette family** | Cool blue-gray neutrals (hue ~250) + periwinkle accent (hue ~265) |
+| **Name** | Event Horizon |
+| **Mood** | Premium, cinematic, technical — UI that feels continuous with the black-hole accretion background |
+| **Palette family** | Cool blue-gray neutrals (hue ~255) + cosmic violet accent (hue ~272–275) + amber ISCO warm (hue ~55) |
 | **Color space** | OKLCH (preferred) — perceptually uniform, great for light/dark pairs |
 | **UI kit** | shadcn/ui — **new-york** style, CSS variables enabled |
 | **CSS framework** | Tailwind CSS v4 |
-| **Theme switching** | `next-themes` — class-based (`.dark` on `<html>`) |
-| **Fonts** | [Geist Sans](https://vercel.com/font) (body/UI), [Geist Mono](https://vercel.com/font) (labels/code) |
+| **Theme switching** | `next-themes` — class-based (`.dark` on `<html>`), default **dark** |
+| **Fonts** | [Syne](https://fonts.google.com/specimen/Syne) (display/headings), [Manrope](https://fonts.google.com/specimen/Manrope) (body/UI), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono) (labels/code) |
 
 ### Design principles (from the UI)
 
 - Favor **calm contrast** over harsh black/white jumps.
-- Use **accent color sparingly** — eyebrows, rings, highlights, metric badges.
-- Surfaces feel **layered** (glass, blur, subtle gradients) rather than flat.
+- Accents echo the accretion disk: **cool violet** for structure, **warm amber** for heat/energy.
+- Surfaces feel **layered** (glass, blur, soft cosmic radials) rather than flat.
 - **Rounded geometry** — pills for CTAs, `rounded-xl` / `rounded-2xl` for cards.
 - Motion is **smooth and understated** (ease-out curves, ~180–700ms).
 
@@ -41,18 +41,21 @@ All semantic colors are defined as CSS custom properties on `:root` (light) and 
 | `--card-foreground` | `oklch(0.16 0.018 250)` | Text on cards |
 | `--popover` | `oklch(0.99 0.004 255)` | Popover / dropdown surface |
 | `--popover-foreground` | `oklch(0.16 0.018 250)` | Text on popovers |
-| `--primary` | `oklch(0.29 0.035 250)` | Primary actions — dark slate blue |
+| `--primary` | `oklch(0.28 0.04 265)` | Primary actions — deep violet-slate |
 | `--primary-foreground` | `oklch(0.99 0.004 255)` | Text on primary buttons |
-| `--secondary` | `oklch(0.93 0.012 250)` | Secondary surfaces / chips |
+| `--secondary` | `oklch(0.93 0.012 255)` | Secondary surfaces / chips |
 | `--secondary-foreground` | `oklch(0.24 0.026 250)` | Text on secondary surfaces |
-| `--muted` | `oklch(0.92 0.01 250)` | Muted backgrounds |
-| `--muted-foreground` | `oklch(0.48 0.018 250)` | Secondary / helper text |
-| `--accent` | `oklch(0.61 0.14 265)` | Accent — periwinkle / soft indigo |
-| `--accent-foreground` | `oklch(0.985 0.004 255)` | Text on accent surfaces |
+| `--muted` | `oklch(0.92 0.01 255)` | Muted backgrounds |
+| `--muted-foreground` | `oklch(0.48 0.02 255)` | Secondary / helper text |
+| `--accent` | `oklch(0.52 0.19 275)` | Cosmic violet — cool disk / photon ring |
+| `--accent-foreground` | `oklch(0.99 0.004 255)` | Text on accent surfaces |
+| `--accent-warm` | `oklch(0.62 0.155 55)` | Amber ISCO highlight |
+| `--accent-glow` | `oklch(0.62 0.18 275)` | Soft violet glow for radials |
+| `--accent-warm-glow` | `oklch(0.72 0.14 55)` | Soft amber glow for radials |
 | `--destructive` | `oklch(0.58 0.18 28)` | Errors / destructive actions — warm red |
-| `--border` | `oklch(0.84 0.012 250)` | Borders, dividers |
-| `--input` | `oklch(0.89 0.012 250)` | Input field backgrounds |
-| `--ring` | `oklch(0.61 0.14 265)` | Focus rings (matches accent) |
+| `--border` | `oklch(0.84 0.014 255)` | Borders, dividers |
+| `--input` | `oklch(0.89 0.012 255)` | Input field backgrounds |
+| `--ring` | `oklch(0.52 0.19 275)` | Focus rings (matches accent) |
 
 ### Dark theme (`.dark`)
 
@@ -70,50 +73,36 @@ All semantic colors are defined as CSS custom properties on `:root` (light) and 
 | `--secondary-foreground` | `oklch(0.92 0.006 250)` | Text on secondary |
 | `--muted` | `oklch(0.205 0.018 250)` | Muted backgrounds |
 | `--muted-foreground` | `oklch(0.68 0.012 250)` | Secondary text |
-| `--accent` | `oklch(0.68 0.14 265)` | Accent — brighter periwinkle in dark |
-| `--accent-foreground` | `oklch(0.11 0.012 250)` | Text on accent |
+| `--accent` | `oklch(0.74 0.16 272)` | Brighter luminous violet |
+| `--accent-foreground` | `oklch(0.12 0.02 255)` | Text on accent |
+| `--accent-warm` | `oklch(0.78 0.14 55)` | Amber ISCO highlight |
+| `--accent-glow` | `oklch(0.72 0.17 272)` | Soft violet glow |
+| `--accent-warm-glow` | `oklch(0.78 0.14 55)` | Soft amber glow |
 | `--destructive` | `oklch(0.62 0.18 28)` | Destructive — slightly brighter red |
-| `--border` | `oklch(0.255 0.018 250)` | Borders |
-| `--input` | `oklch(0.255 0.018 250)` | Input backgrounds |
-| `--ring` | `oklch(0.68 0.14 265)` | Focus rings |
+| `--border` | `oklch(0.26 0.022 255)` | Borders |
+| `--input` | `oklch(0.26 0.022 255)` | Input backgrounds |
+| `--ring` | `oklch(0.74 0.16 272)` | Focus rings |
 
-### Accent & decorative colors (fixed, not theme tokens)
+### Accent & decorative colors
 
-These appear in gradients and effects alongside the semantic tokens:
-
-| Name | Value | Usage |
-|------|-------|-------|
-| **Accent glow** | `rgba(124, 140, 255, …)` / `#7C8CFF` | Radial highlights, hero glow, particle hue base |
-| **Slate wash (light)** | `rgba(15, 23, 42, 0.08)` | Secondary radial in light mode background |
-| **White wash (dark)** | `rgba(255, 255, 255, 0.06)` | Secondary radial in dark mode background |
+| Name | Token / Value | Usage |
+|------|---------------|-------|
+| **Cosmic violet** | `--accent` / `--accent-glow` | Eyebrows, rings, badges, radials |
+| **Amber ISCO** | `--accent-warm` / `--accent-warm-glow` | Secondary heat accents, text gradient mid-stop |
 | **Status green** | `emerald-400` / `#34D399` | Availability indicator dot |
 | **Status green glow** | `rgba(52, 211, 153, 0.14)` | Pulsing ring around status dot |
 
 #### Background radial gradients
 
-**Light mode**
-```css
-radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.14), transparent 30rem),
-radial-gradient(circle at 78% 10%, rgba(15, 23, 42, 0.08), transparent 28rem)
-```
+Uses `color-mix` on `--accent-glow` and `--accent-warm-glow` (see `.bg-radial-page` in `globals.css`).
 
-**Dark mode**
-```css
-radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.16), transparent 30rem),
-radial-gradient(circle at 78% 10%, rgba(255, 255, 255, 0.06), transparent 28rem)
-```
+#### Text gradient
 
-#### Hero / surface highlight
-```css
-radial-gradient(circle at 70% 0%, rgba(124, 140, 255, 0.24), transparent 36%)
-```
+`.text-gradient-accent` — cool → warm → cool (accretion temperature curve).
 
-#### Particle galaxy (Three.js HSL ranges)
+#### Particle galaxy (legacy Three.js)
 
-| Mode | Hue | Saturation | Lightness | Opacity | Point size | Blending |
-|------|-----|------------|-----------|---------|------------|----------|
-| Light | 0.60 – 0.68 | 0.42 | 0.46 – 0.62 | 0.18 | 0.018 | Normal |
-| Dark | 0.62 – 0.74 | 0.50 | 0.62 – 0.82 | 0.28 | 0.022 | Additive |
+Original 8-arm spiral structure. Black-hole V2 uses amber / magenta / cool disk colors in shaders.
 
 ---
 
@@ -348,13 +337,21 @@ body {
 
 ### Grid overlay (background)
 
+Dual-scale technical grid (fine 48px + major 192px), full-viewport with a soft radial vignette. Theme-aware via `color-mix` on `--border` / `--foreground`.
+
 ```css
-opacity: 0.22;
-background-image:
-  linear-gradient(to right, var(--border) 1px, transparent 1px),
-  linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-background-size: 72px 72px;
-mask-image: linear-gradient(to bottom, black, transparent 72%);
+.bg-grid-overlay {
+  opacity: 0.4; /* 0.5 in .dark */
+  background-image:
+    /* Fine — 48px */
+    linear-gradient(to right, color-mix(in oklch, var(--border) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--border) 55%, transparent) 1px, transparent 1px),
+    /* Major — 192px */
+    linear-gradient(to right, color-mix(in oklch, var(--foreground) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 12%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px, 48px 48px, 192px 192px, 192px 192px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 40%, black 20%, transparent 75%);
+}
 ```
 
 ### Fade-to-background overlay
@@ -552,7 +549,7 @@ setTheme(isDark ? "light" : "dark");
 | `src/app/globals.css` | CSS variables, `@theme`, utility classes |
 | `src/app/layout.tsx` | Font loading, ThemeProvider, body classes |
 | `src/components/theme-provider.tsx` | next-themes wrapper |
-| `src/components/ParticleBackground.tsx` | Background gradients, grid, particle colors |
+| `src/components/ParticleBackground.tsx` | Spiral galaxy particles, grid, radials |
 | `src/components/layout/Navbar.tsx` | Theme toggle, glass header |
 | `src/components/sections/HeroSection.tsx` | Typography scale, status dot, surface card |
 | `components.json` | shadcn config (`new-york`, `neutral`, CSS variables) |

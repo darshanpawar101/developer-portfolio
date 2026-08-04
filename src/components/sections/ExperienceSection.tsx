@@ -70,7 +70,7 @@ export function ExperienceSection() {
         >
           <p className="eyebrow mb-4">Career</p>
           <h2 className="text-3xl md:text-5xl font-semibold leading-tight mb-4 text-foreground">
-            Experience Timeline
+            Experience <span className="text-gradient-accent">Timeline</span>
           </h2>
           <p className="text-base leading-8 text-muted-foreground max-w-2xl mx-auto">
             A track record of building performant, scalable solutions across
@@ -99,7 +99,7 @@ export function ExperienceSection() {
                 }`}
               >
                 {/* Timeline Dot (Desktop) */}
-                <div className="hidden md:flex absolute left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-background border-2 border-accent shadow-[0_0_10px_rgba(124,140,255,0.4)] z-10" />
+                <div className="hidden md:flex absolute left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-background border-2 border-accent accent-glow z-10" />
 
                 {/* Date / Metadata Half */}
                 <div
@@ -119,7 +119,7 @@ export function ExperienceSection() {
                 {/* Content / Bullets Half */}
                 <div className="w-full md:w-1/2 ">
                   <div className="p-8 rounded-xl border border-border bg-card/62 shadow-xl hover:bg-card/90 transition-colors relative group">
-                    <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-accent/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                    <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-accent/12 via-accent-warm/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
                     <ul className="space-y-3 relative z-10">
                       {exp.bullets.map((bullet, j) => (

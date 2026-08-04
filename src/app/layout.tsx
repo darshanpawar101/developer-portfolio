@@ -1,17 +1,25 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Syne, Manrope, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
-import { ParticleBackground } from "@/components/DynamicParticleBackground";
+import { ParticleBackgroundV2 } from "@/components/DynamicParticleBackgroundV2";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const syne = Syne({
+  variable: "--font-syne",
   subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -63,17 +71,17 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className="scroll-smooth">
       <body
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-transparent text-foreground selection:bg-primary/30 selection:text-primary min-h-screen relative`}
+        className={`${syne.variable} ${manrope.variable} ${jetbrainsMono.variable} font-sans antialiased bg-transparent text-foreground selection:bg-accent/30 selection:text-foreground min-h-screen relative`}
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme="light"
+          defaultTheme="dark"
           themes={["light", "dark"]}
           enableSystem={false}
           disableTransitionOnChange={false}
         >
-          {/* Particle Background with React Three Fiber */}
-          <ParticleBackground />
+          {/* Black hole accretion-disk background (V2) */}
+          <ParticleBackgroundV2 />
 
           <div className="w-full">{children}</div>
         </ThemeProvider>

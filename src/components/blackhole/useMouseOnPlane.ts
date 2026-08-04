@@ -1,0 +1,64 @@
+/**
+ * Shared mouse → disk-plane tracking.
+ * Raycasts onto the target object's local XZ midplane (world-transformed),
+ * then returns the hit in that object's local space — so shader deflection
+ * matches cursor position even when the disk is tilted.
+ */
+
+import { useEffect, useMemo, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+
+export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
+  const { camera } = useThree();
+  const mouseNdc = useMemo(() => new THREE.Vector2(), []);
+  const raycaster = useMemo(() => new THREE.Raycaster(), []);
+  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
+  const hit = useMemo(() => new THREE.Vector3(), []);
+  const localHit = useMemo(() => new THREE.Vector3(), []);
+  const current = useMemo(() => new THREE.Vector3(), []);
+  const worldNormal = useMemo(() => new THREE.Vector3(), []);
+  const worldPoint = useMemo(() => new THREE.Vector3(), []);
+  const invMatrix = useMemo(() => new THREE.Matrix4(), []);
+  const quat = useMemo(() => new THREE.Quaternion(), []);
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      mouseNdc.set(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => window.removeEventListener("mousemove", onMove);
+  }, [mouseNdc]);
+
+  useFrame(() => {
+    if (Math.abs(mouseNdc.x) <= 0.001 && Math.abs(mouseNdc.y) <= 0.001) return;
+
+    const target = targetRef?.current;
+    if (target) {
+      target.updateWorldMatrix(true, false);
+      target.getWorldQuaternion(quat);
+      target.getWorldPosition(worldPoint);
+      worldNormal.set(0, 1, 0).applyQuaternion(quat).normalize();
+      plane.setFromNormalAndCoplanarPoint(worldNormal, worldPoint);
+
+      raycaster.setFromCamera(mouseNdc, camera);
+      if (raycaster.ray.intersectPlane(plane, hit)) {
+        invMatrix.copy(target.matrixWorld).invert();
+        localHit.copy(hit).applyMatrix4(invMatrix);
+        current.lerp(localHit, 0.08);
+      }
+    } else {
+      plane.normal.set(0, 1, 0);
+      plane.constant = 0;
+      raycaster.setFromCamera(mouseNdc, camera);
+      if (raycaster.ray.intersectPlane(plane, hit)) {
+        current.lerp(hit, 0.08);
+      }
+    }
+  });
+
+  return current;
+}

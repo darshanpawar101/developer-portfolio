@@ -10,7 +10,7 @@ export function TechnicalDepthSection() {
   const deepDives = [
     {
       title: "Real-time Distributed Event Processing",
-      icon: <Server className="w-6 h-6 text-primary" />,
+      icon: <Server className="w-6 h-6 text-accent" />,
       domain: "Backend / Node.js",
       problem: "Handling 10k+ concurrent connections processing user activity logs without dropping events or crashing the monolith.",
       architecture: "Decoupled monolithic architecture to microservices. Implemented a Redis publish/subscribe model combined with Apache Kafka for fault-tolerant event streaming.",
@@ -20,7 +20,7 @@ export function TechnicalDepthSection() {
     },
     {
       title: "Cloud Migration & CI/CD Pipeline",
-      icon: <Cloud className="w-6 h-6 text-primary" />,
+      icon: <Cloud className="w-6 h-6 text-accent-warm" />,
       domain: "DevOps / AWS",
       problem: "Slow, manual deployment process taking 2+ hours and causing frequent regressions in staging environments.",
       architecture: "Containerized application suite with Docker. Deployed to AWS ECS/Fargate. Built automated GitHub Actions pipeline with Terraform for infrastructure as code.",
@@ -30,7 +30,7 @@ export function TechnicalDepthSection() {
     },
     {
       title: "High-Volume Transaction Database",
-      icon: <Database className="w-6 h-6 text-primary" />,
+      icon: <Database className="w-6 h-6 text-accent" />,
       domain: "System Design",
       problem: "SQL database bottlenecks causing timeouts during end-of-month reporting queries for financial data.",
       architecture: "Implemented a read-replica strategy with PostgreSQL. Introduced materialized views for complex aggregations and a Redis caching layer for frequently accessed reports.",
@@ -42,7 +42,8 @@ export function TechnicalDepthSection() {
 
   return (
     <section id="technical-depth" className="section-shell relative z-10 w-full bg-background/10">
-      <div className="section-content">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_40%_50%_at_70%_30%,color-mix(in_oklch,var(--accent-warm-glow)_7%,transparent),transparent)] pointer-events-none" aria-hidden />
+      <div className="section-content relative z-10">
         <motion.div
           initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -52,7 +53,7 @@ export function TechnicalDepthSection() {
         >
           <p className="eyebrow mb-4">Deep Dives</p>
           <h2 className="text-3xl md:text-5xl font-semibold leading-tight mb-4 text-foreground">
-            Technical Depth
+            Technical <span className="text-gradient-accent">Depth</span>
           </h2>
           <p className="text-base leading-8 text-muted-foreground max-w-2xl mx-auto">
             Deep dives into complex engineering challenges, system design, and architecture constraints.
@@ -71,7 +72,7 @@ export function TechnicalDepthSection() {
               <Card className="h-full bg-card/62 backdrop-blur-sm border-border overflow-hidden group hover:border-accent/40 hover:bg-card/90 transition-all duration-500 shadow-xl flex flex-col">
                 <CardHeader className="pt-2 pb-4 relative z-10">
                   <div className="flex items-center gap-4 mb-4">
-                    <div className="p-3 bg-primary/10 rounded-xl">
+                    <div className="p-3 bg-accent/10 border border-accent/20 rounded-xl">
                       {item.icon}
                     </div>
                     <span className="text-sm font-mono font-medium text-accent px-3 py-1 rounded-full border border-accent/30 bg-accent/10">

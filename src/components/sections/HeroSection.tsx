@@ -83,7 +83,7 @@ function ImageCard({
     >
       <div
         className="absolute inset-0 rounded-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        style={{ boxShadow: "0 0 50px 6px rgba(124, 140, 255, 0.35)" }}
+        style={{ boxShadow: "0 0 50px 6px color-mix(in oklch, var(--accent-glow) 40%, transparent)" }}
       />
       <div className="relative w-full h-full rounded-xl overflow-hidden bg-muted ring-1 ring-inset ring-border/50">
         <Image
@@ -109,7 +109,7 @@ export function HeroSection() {
     <div className="relative">
       <section
         id="hero"
-        className="relative min-h-[88svh] flex items-center pt-24 pb-16 lg:pb-12"
+        className="relative min-h-svh flex items-center pt-24 pb-16 lg:pb-12"
         style={{ zIndex: 2 }}
       >
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
@@ -119,19 +119,19 @@ export function HeroSection() {
             initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease }}
-            className="flex-1 text-center lg:text-left max-w-xl lg:max-w-lg xl:max-w-xl mx-auto lg:mx-0 relative z-20 shrink-0"
+            className="flex-1 text-center lg:text-left max-w-lg lg:max-w-md xl:max-w-lg mx-auto lg:mx-0 relative z-20 shrink-0"
           >
             <motion.div
               initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.88 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.45, delay: 0.1 }}
-              className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-border bg-card/80 text-sm font-medium text-foreground mb-8 backdrop-blur shadow-sm cursor-default select-none"
+              className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-accent/30 bg-accent/10 text-sm font-medium text-foreground mb-8 backdrop-blur shadow-sm cursor-default select-none"
             >
               <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]" />
               Available for new opportunities
             </motion.div>
 
-            <h1 className="text-[clamp(2.45rem,11vw,5.25rem)] font-semibold leading-[1] lg:leading-[0.98] mb-6">
+            <h1 className="text-[clamp(2.1rem,9vw,4.25rem)] font-semibold leading-[1] lg:leading-[0.98] mb-5">
               Engineering <br className="hidden md:block" />
               <span className="text-gradient-accent">Scalable Digital</span>
               <br />
@@ -142,7 +142,7 @@ export function HeroSection() {
               initial={shouldReduceMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.6, delay: 0.3 }}
-              className="text-xl leading-9 text-foreground mb-8 max-w-xl mx-auto lg:mx-0 px-4 sm:px-0"
+              className="text-lg leading-8 text-foreground mb-7 max-w-md mx-auto lg:mx-0 px-4 sm:px-0"
             >
               Senior Frontend Architect &amp; Full Stack Engineer building premium, high-performance
               web applications with modern technologies.
@@ -186,7 +186,7 @@ export function HeroSection() {
             </motion.div>
           </motion.div>
 
-          <motion.div
+          {/* <motion.div
             initial={shouldReduceMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.8, ease, delay: 0.1 }}
@@ -211,7 +211,7 @@ export function HeroSection() {
                 ))}
               </div>
             </div>
-          </motion.div>
+          </motion.div> */}
         </div>
       </section>
     </div>

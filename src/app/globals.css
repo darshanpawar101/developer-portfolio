@@ -7,8 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-manrope);
+  --font-display: var(--font-syne);
+  --font-mono: var(--font-jetbrains);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -28,6 +29,9 @@
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
+  --color-accent-warm: var(--accent-warm);
+  --color-accent-glow: var(--accent-glow);
+  --color-accent-warm-glow: var(--accent-warm-glow);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -48,72 +52,83 @@
 }
 
 :root {
-  /* ── Calm Systems — Light Theme ─────────────────────────────────────────── */
+  /* ── Event Horizon — Light Theme ────────────────────────────────────────── */
+  /* Neutrals stay cool blue-gray; accent mirrors accretion disk (cool violet + amber ISCO) */
   --background: oklch(0.965 0.008 255);
   --foreground: oklch(0.16 0.018 250);
   --card: oklch(0.985 0.004 255);
   --card-foreground: oklch(0.16 0.018 250);
   --popover: oklch(0.99 0.004 255);
   --popover-foreground: oklch(0.16 0.018 250);
-  --primary: oklch(0.29 0.035 250);
+  --primary: oklch(0.28 0.04 265);
   --primary-foreground: oklch(0.99 0.004 255);
-  --secondary: oklch(0.93 0.012 250);
+  --secondary: oklch(0.93 0.012 255);
   --secondary-foreground: oklch(0.24 0.026 250);
-  --muted: oklch(0.92 0.01 250);
-  --muted-foreground: oklch(0.48 0.018 250);
-  --accent: oklch(0.61 0.14 265);
-  --accent-foreground: oklch(0.985 0.004 255);
+  --muted: oklch(0.92 0.01 255);
+  --muted-foreground: oklch(0.48 0.02 255);
+  /* Cosmic violet — cool outer disk / photon ring */
+  --accent: oklch(0.52 0.19 275);
+  --accent-foreground: oklch(0.99 0.004 255);
+  /* Amber ISCO highlight */
+  --accent-warm: oklch(0.62 0.155 55);
+  --accent-glow: oklch(0.62 0.18 275);
+  --accent-warm-glow: oklch(0.72 0.14 55);
   --destructive: oklch(0.58 0.18 28);
-  --border: oklch(0.84 0.012 250);
-  --input: oklch(0.89 0.012 250);
-  --ring: oklch(0.61 0.14 265);
+  --border: oklch(0.84 0.014 255);
+  --input: oklch(0.89 0.012 255);
+  --ring: oklch(0.52 0.19 275);
   --radius: 0.5rem;
   --sidebar: oklch(0.985 0.004 255);
   --sidebar-foreground: oklch(0.16 0.018 250);
-  --sidebar-primary: oklch(0.29 0.035 250);
+  --sidebar-primary: oklch(0.28 0.04 265);
   --sidebar-primary-foreground: oklch(0.99 0.004 255);
-  --sidebar-accent: oklch(0.93 0.012 250);
+  --sidebar-accent: oklch(0.93 0.012 255);
   --sidebar-accent-foreground: oklch(0.24 0.026 250);
-  --sidebar-border: oklch(0.84 0.012 250);
-  --sidebar-ring: oklch(0.61 0.14 265);
-  --chart-1: oklch(0.61 0.14 265);
-  --chart-2: oklch(0.55 0.08 250);
-  --chart-3: oklch(0.48 0.018 250);
-  --chart-4: oklch(0.72 0.10 265);
+  --sidebar-border: oklch(0.84 0.014 255);
+  --sidebar-ring: oklch(0.52 0.19 275);
+  --chart-1: oklch(0.52 0.19 275);
+  --chart-2: oklch(0.62 0.155 55);
+  --chart-3: oklch(0.55 0.12 320);
+  --chart-4: oklch(0.68 0.12 255);
   --chart-5: oklch(0.58 0.18 28);
 }
 
 .dark {
-  --background: oklch(0.12 0.015 250);
-  --foreground: oklch(0.95 0.006 250);
-  --card: oklch(0.165 0.018 250);
-  --card-foreground: oklch(0.95 0.006 250);
-  --popover: oklch(0.145 0.018 250);
-  --popover-foreground: oklch(0.95 0.006 250);
-  --primary: oklch(0.94 0.008 250);
-  --primary-foreground: oklch(0.13 0.018 250);
-  --secondary: oklch(0.205 0.018 250);
-  --secondary-foreground: oklch(0.92 0.006 250);
-  --muted: oklch(0.205 0.018 250);
-  --muted-foreground: oklch(0.68 0.012 250);
-  --accent: oklch(0.68 0.14 265);
-  --accent-foreground: oklch(0.11 0.012 250);
+  /* ── Event Horizon — Dark Theme ─────────────────────────────────────────── */
+  --background: oklch(0.11 0.018 255);
+  --foreground: oklch(0.95 0.008 255);
+  --card: oklch(0.155 0.022 255);
+  --card-foreground: oklch(0.95 0.008 255);
+  --popover: oklch(0.135 0.02 255);
+  --popover-foreground: oklch(0.95 0.008 255);
+  --primary: oklch(0.94 0.01 255);
+  --primary-foreground: oklch(0.12 0.02 255);
+  --secondary: oklch(0.2 0.022 255);
+  --secondary-foreground: oklch(0.92 0.008 255);
+  --muted: oklch(0.2 0.022 255);
+  --muted-foreground: oklch(0.68 0.02 255);
+  /* Brighter luminous violet for dark UI */
+  --accent: oklch(0.74 0.16 272);
+  --accent-foreground: oklch(0.12 0.02 255);
+  --accent-warm: oklch(0.78 0.14 55);
+  --accent-glow: oklch(0.72 0.17 272);
+  --accent-warm-glow: oklch(0.78 0.14 55);
   --destructive: oklch(0.62 0.18 28);
-  --border: oklch(0.255 0.018 250);
-  --input: oklch(0.255 0.018 250);
-  --ring: oklch(0.68 0.14 265);
-  --sidebar: oklch(0.145 0.018 250);
-  --sidebar-foreground: oklch(0.95 0.006 250);
-  --sidebar-primary: oklch(0.94 0.008 250);
-  --sidebar-primary-foreground: oklch(0.13 0.018 250);
-  --sidebar-accent: oklch(0.205 0.018 250);
-  --sidebar-accent-foreground: oklch(0.92 0.006 250);
-  --sidebar-border: oklch(0.255 0.018 250);
-  --sidebar-ring: oklch(0.68 0.14 265);
-  --chart-1: oklch(0.68 0.14 265);
-  --chart-2: oklch(0.62 0.08 250);
-  --chart-3: oklch(0.55 0.012 250);
-  --chart-4: oklch(0.75 0.10 265);
+  --border: oklch(0.26 0.022 255);
+  --input: oklch(0.26 0.022 255);
+  --ring: oklch(0.74 0.16 272);
+  --sidebar: oklch(0.135 0.02 255);
+  --sidebar-foreground: oklch(0.95 0.008 255);
+  --sidebar-primary: oklch(0.94 0.01 255);
+  --sidebar-primary-foreground: oklch(0.12 0.02 255);
+  --sidebar-accent: oklch(0.2 0.022 255);
+  --sidebar-accent-foreground: oklch(0.92 0.008 255);
+  --sidebar-border: oklch(0.26 0.022 255);
+  --sidebar-ring: oklch(0.74 0.16 272);
+  --chart-1: oklch(0.74 0.16 272);
+  --chart-2: oklch(0.78 0.14 55);
+  --chart-3: oklch(0.68 0.14 320);
+  --chart-4: oklch(0.72 0.12 255);
   --chart-5: oklch(0.62 0.18 28);
 }
 
@@ -122,8 +137,13 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
     text-rendering: geometricPrecision;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-syne), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.03em;
   }
 
   /* Global Accessibility Focus Styles */
@@ -189,7 +209,7 @@ html {
 /* ── Eyebrow label ───────────────────────────────────────────────────────── */
 .eyebrow {
   color: var(--accent);
-  font-family: var(--font-geist-mono);
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
   font-size: 0.75rem;
   font-weight: 650;
   text-transform: uppercase;
@@ -214,15 +234,15 @@ html {
   transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 .quiet-link:hover {
-  color: var(--foreground);
+  color: var(--accent);
 }
 
-/* ── Accent text gradient ──────────────────────────────────────────────────── */
+/* ── Accent text gradient (cinematic: cool → warm → cool) ────────────────── */
 .text-gradient-accent {
   background: linear-gradient(
     135deg,
     var(--accent) 0%,
-    color-mix(in oklch, var(--accent) 70%, var(--foreground) 30%) 50%,
+    var(--accent-warm) 42%,
     var(--accent) 100%
   );
   -webkit-background-clip: text;
@@ -230,31 +250,92 @@ html {
   color: transparent;
 }
 
-/* ── Page radial background (light) ──────────────────────────────────────── */
+/* ── Page radial background — accretion glow language ────────────────────── */
 .bg-radial-page {
   background-image:
-    radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.14), transparent 30rem),
-    radial-gradient(circle at 78% 10%, rgba(15, 23, 42, 0.08), transparent 28rem);
+    radial-gradient(circle at 22% 12%, color-mix(in oklch, var(--accent-glow) 18%, transparent), transparent 30rem),
+    radial-gradient(circle at 78% 18%, color-mix(in oklch, var(--accent-warm-glow) 10%, transparent), transparent 26rem),
+    radial-gradient(circle at 50% 80%, color-mix(in oklch, var(--accent) 6%, transparent), transparent 28rem);
 }
 .dark .bg-radial-page {
   background-image:
-    radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.16), transparent 30rem),
-    radial-gradient(circle at 78% 10%, rgba(255, 255, 255, 0.06), transparent 28rem);
+    radial-gradient(circle at 22% 12%, color-mix(in oklch, var(--accent-glow) 22%, transparent), transparent 30rem),
+    radial-gradient(circle at 78% 18%, color-mix(in oklch, var(--accent-warm-glow) 12%, transparent), transparent 26rem),
+    radial-gradient(circle at 50% 80%, color-mix(in oklch, var(--accent) 8%, transparent), transparent 28rem);
 }
 
-/* ── Hero surface highlight ──────────────────────────────────────────────── */
+/* ── Hero / contact surface highlight ────────────────────────────────────── */
 .bg-hero-highlight {
-  background-image: radial-gradient(circle at 70% 0%, rgba(124, 140, 255, 0.24), transparent 36%);
+  background-image:
+    radial-gradient(circle at 70% 0%, color-mix(in oklch, var(--accent-glow) 28%, transparent), transparent 36%),
+    radial-gradient(circle at 20% 80%, color-mix(in oklch, var(--accent-warm-glow) 12%, transparent), transparent 42%);
 }
 
-/* ── Grid overlay ────────────────────────────────────────────────────────── */
+/* Soft accent glow utility for interactive nodes */
+.accent-glow {
+  box-shadow: 0 0 12px color-mix(in oklch, var(--accent-glow) 45%, transparent);
+}
+.accent-glow-warm {
+  box-shadow: 0 0 14px color-mix(in oklch, var(--accent-warm-glow) 40%, transparent);
+}
+
+/* ── Grid overlay (dual-scale, full-viewport) ────────────────────────────── */
 .bg-grid-overlay {
-  opacity: 0.22;
+  opacity: 0.4;
   background-image:
-    linear-gradient(to right, var(--border) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: linear-gradient(to bottom, black, transparent 72%);
+    /* Fine grid — 48px */
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--border) 55%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--border) 55%, transparent) 1px,
+      transparent 1px
+    ),
+    /* Major grid — 192px (4× fine) */
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--foreground) 12%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--foreground) 12%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    48px 48px,
+    48px 48px,
+    192px 192px,
+    192px 192px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 40%, black 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 40%, black 20%, transparent 75%);
+}
+.dark .bg-grid-overlay {
+  opacity: 0.5;
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--border) 70%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--border) 70%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+      transparent 1px
+    );
 }
 
 /* ── Reduced motion ──────────────────────────────────────────────────────── */
