@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     creator: "@darshanpawar",
   },
   icons: {
-    icon: "/favicon.svg",
+    icon: "public/favicon.ico",
   },
 };
 
