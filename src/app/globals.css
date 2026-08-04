@@ -1,0 +1,297 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+}
+
+:root {
+  /* ── Calm Systems — Light Theme ─────────────────────────────────────────── */
+  --background: oklch(0.965 0.008 255);
+  --foreground: oklch(0.16 0.018 250);
+  --card: oklch(0.985 0.004 255);
+  --card-foreground: oklch(0.16 0.018 250);
+  --popover: oklch(0.99 0.004 255);
+  --popover-foreground: oklch(0.16 0.018 250);
+  --primary: oklch(0.29 0.035 250);
+  --primary-foreground: oklch(0.99 0.004 255);
+  --secondary: oklch(0.93 0.012 250);
+  --secondary-foreground: oklch(0.24 0.026 250);
+  --muted: oklch(0.92 0.01 250);
+  --muted-foreground: oklch(0.48 0.018 250);
+  --accent: oklch(0.61 0.14 265);
+  --accent-foreground: oklch(0.985 0.004 255);
+  --destructive: oklch(0.58 0.18 28);
+  --border: oklch(0.84 0.012 250);
+  --input: oklch(0.89 0.012 250);
+  --ring: oklch(0.61 0.14 265);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.985 0.004 255);
+  --sidebar-foreground: oklch(0.16 0.018 250);
+  --sidebar-primary: oklch(0.29 0.035 250);
+  --sidebar-primary-foreground: oklch(0.99 0.004 255);
+  --sidebar-accent: oklch(0.93 0.012 250);
+  --sidebar-accent-foreground: oklch(0.24 0.026 250);
+  --sidebar-border: oklch(0.84 0.012 250);
+  --sidebar-ring: oklch(0.61 0.14 265);
+  --chart-1: oklch(0.61 0.14 265);
+  --chart-2: oklch(0.55 0.08 250);
+  --chart-3: oklch(0.48 0.018 250);
+  --chart-4: oklch(0.72 0.10 265);
+  --chart-5: oklch(0.58 0.18 28);
+}
+
+.dark {
+  --background: oklch(0.12 0.015 250);
+  --foreground: oklch(0.95 0.006 250);
+  --card: oklch(0.165 0.018 250);
+  --card-foreground: oklch(0.95 0.006 250);
+  --popover: oklch(0.145 0.018 250);
+  --popover-foreground: oklch(0.95 0.006 250);
+  --primary: oklch(0.94 0.008 250);
+  --primary-foreground: oklch(0.13 0.018 250);
+  --secondary: oklch(0.205 0.018 250);
+  --secondary-foreground: oklch(0.92 0.006 250);
+  --muted: oklch(0.205 0.018 250);
+  --muted-foreground: oklch(0.68 0.012 250);
+  --accent: oklch(0.68 0.14 265);
+  --accent-foreground: oklch(0.11 0.012 250);
+  --destructive: oklch(0.62 0.18 28);
+  --border: oklch(0.255 0.018 250);
+  --input: oklch(0.255 0.018 250);
+  --ring: oklch(0.68 0.14 265);
+  --sidebar: oklch(0.145 0.018 250);
+  --sidebar-foreground: oklch(0.95 0.006 250);
+  --sidebar-primary: oklch(0.94 0.008 250);
+  --sidebar-primary-foreground: oklch(0.13 0.018 250);
+  --sidebar-accent: oklch(0.205 0.018 250);
+  --sidebar-accent-foreground: oklch(0.92 0.006 250);
+  --sidebar-border: oklch(0.255 0.018 250);
+  --sidebar-ring: oklch(0.68 0.14 265);
+  --chart-1: oklch(0.68 0.14 265);
+  --chart-2: oklch(0.62 0.08 250);
+  --chart-3: oklch(0.55 0.012 250);
+  --chart-4: oklch(0.75 0.10 265);
+  --chart-5: oklch(0.62 0.18 28);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    text-rendering: geometricPrecision;
+  }
+
+  /* Global Accessibility Focus Styles */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+/* Smooth theme-switch transitions on every element */
+*, *::before, *::after {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 300ms;
+  transition-timing-function: ease;
+}
+/* But NOT for transforms / opacity (would slow animations down) */
+[data-framer-motion], [data-motion] {
+  transition: none;
+}
+
+
+/* ── Shared section content container ────────────────────────────────────── */
+/* Usage: add className="section-content" to the inner wrapper div of every  */
+/* section. The <section> itself stays full-width for background bleed.       */
+.section-content {
+  width: 100%;
+  max-width: 1920px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;     /* px-4 */
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {   /* sm */
+  .section-content { padding-left: 1.5rem; padding-right: 1.5rem; }
+}
+
+@media (min-width: 768px) {   /* md */
+  .section-content { padding-left: 2rem; padding-right: 2rem; }
+}
+
+@media (min-width: 1024px) {  /* lg */
+  .section-content { padding-left: 3rem; padding-right: 3rem; }
+}
+
+@media (min-width: 1280px) {  /* xl */
+  .section-content { padding-left: 4rem; padding-right: 4rem; }
+}
+
+@media (min-width: 1536px) {  /* 2xl */
+  .section-content { padding-left: 5rem; padding-right: 5rem; }
+}
+
+/* ── Section vertical rhythm ─────────────────────────────────────────────── */
+.section-shell {
+  position: relative;
+  padding-block: clamp(5rem, 9vw, 8rem);
+}
+
+/* ── Eyebrow label ───────────────────────────────────────────────────────── */
+.eyebrow {
+  color: var(--accent);
+  font-family: var(--font-geist-mono);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* ── Elevated surface card ───────────────────────────────────────────────── */
+.surface {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--card) 96%, white 4%),
+      color-mix(in oklch, var(--card) 88%, black 12%)
+    );
+  border: 1px solid color-mix(in oklch, var(--border) 78%, transparent);
+  box-shadow: 0 24px 80px color-mix(in oklch, black 24%, transparent);
+}
+
+/* ── Quiet link ──────────────────────────────────────────────────────────── */
+.quiet-link {
+  color: var(--muted-foreground);
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+.quiet-link:hover {
+  color: var(--foreground);
+}
+
+/* ── Accent text gradient ──────────────────────────────────────────────────── */
+.text-gradient-accent {
+  background: linear-gradient(
+    135deg,
+    var(--accent) 0%,
+    color-mix(in oklch, var(--accent) 70%, var(--foreground) 30%) 50%,
+    var(--accent) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ── Page radial background (light) ──────────────────────────────────────── */
+.bg-radial-page {
+  background-image:
+    radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.14), transparent 30rem),
+    radial-gradient(circle at 78% 10%, rgba(15, 23, 42, 0.08), transparent 28rem);
+}
+.dark .bg-radial-page {
+  background-image:
+    radial-gradient(circle at 22% 12%, rgba(124, 140, 255, 0.16), transparent 30rem),
+    radial-gradient(circle at 78% 10%, rgba(255, 255, 255, 0.06), transparent 28rem);
+}
+
+/* ── Hero surface highlight ──────────────────────────────────────────────── */
+.bg-hero-highlight {
+  background-image: radial-gradient(circle at 70% 0%, rgba(124, 140, 255, 0.24), transparent 36%);
+}
+
+/* ── Grid overlay ────────────────────────────────────────────────────────── */
+.bg-grid-overlay {
+  opacity: 0.22;
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, black, transparent 72%);
+}
+
+/* ── Reduced motion ──────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Hero Section ambient animations ─────────────────────────────────── */
+@keyframes gradientShift {
+  0%   { background-position: 0%   50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0%   50%; }
+}
+
+@keyframes shimmerSweep {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+@keyframes orbDrift1 {
+  0%, 100% { transform: translate(0px, 0px) scale(1); }
+  33%       { transform: translate(30px, 20px) scale(1.08); }
+  66%       { transform: translate(-15px, 35px) scale(0.95); }
+}
+
+@keyframes orbDrift2 {
+  0%, 100% { transform: translate(0px, 0px) scale(1); }
+  40%       { transform: translate(-25px, -20px) scale(1.1); }
+  70%       { transform: translate(20px, -35px) scale(0.92); }
+}
+
+@keyframes floatY {
+  0%, 100% { transform: translateY(0px);  opacity: 0.2; }
+  50%       { transform: translateY(-18px); opacity: 0.6; }
+}
