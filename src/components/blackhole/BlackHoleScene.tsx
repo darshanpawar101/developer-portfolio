@@ -13,9 +13,14 @@ import {
   type TimeUniform,
 } from "./timeContext";
 
-/** easeOutExpo — punchy ignition, soft settle */
-function easeOutExpo(t: number): number {
-  return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+/** Cinematic ease — slow inhale, confident middle, soft settle */
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/** Camera lags the disk slightly for depth parallax */
+function easeOutQuint(t: number): number {
+  return 1 - Math.pow(1 - t, 5);
 }
 
 function readScrollProgress(): number {
@@ -47,8 +52,9 @@ export function BlackHoleScene({ config }: { config: BlackHoleConfig }) {
   }, [config.cameraDistance, config.cameraElevation]);
 
   const startCamera = useMemo(() => {
-    const elev = config.cameraElevation * 1.55;
-    const xz = config.cameraDistance * 0.7071 * 1.72;
+    // Subtle pull-back — premium dolly, not a dramatic jump cut
+    const elev = config.cameraElevation * 1.28;
+    const xz = config.cameraDistance * 0.7071 * 1.38;
     return new THREE.Vector3(xz, elev, xz);
   }, [config.cameraDistance, config.cameraElevation]);
 
@@ -90,9 +96,9 @@ export function BlackHoleScene({ config }: { config: BlackHoleConfig }) {
 
     introElapsed.current += delta;
     const raw = Math.min(1, introElapsed.current / config.introDuration);
-    const eased = easeOutExpo(raw);
-    sharedIntro.value = eased;
-    camera.position.lerpVectors(startCamera, endCamera, eased);
+    // Disk uses cubic; camera uses quint so framing settles a beat after the spiral
+    sharedIntro.value = easeInOutCubic(raw);
+    camera.position.lerpVectors(startCamera, endCamera, easeOutQuint(raw));
     camera.lookAt(0, 0, 0);
   });
 

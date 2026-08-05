@@ -108,34 +108,40 @@ void main() {
   float t = uTime * uAnimationSpeed;
   float spinT = uSpinTime;
   float intro = clamp(uIntro, 0.0, 1.0);
-  // Stagger by phase so arms ignite as a cascading spiral, not a uniform bloom
-  float stagger = clamp(intro * 1.4 - aPhase * 0.38, 0.0, 1.0);
-  float unfold = stagger * stagger * (3.0 - 2.0 * stagger);
 
+  // Outer arms bloom a beat later — coherent spiral curtain, not random sparkle
   float rNorm0 = clamp((aRadius - uInnerRadius) / max(uOuterRadius - uInnerRadius, 0.001), 0.0, 1.0);
-  // Birth near the ISCO, then erupt outward along the arm
-  float collapsedR = mix(uHorizonRadius * 1.02, uInnerRadius * 0.98, aPhase);
+  float armDelay = rNorm0 * 0.2 + aPhase * 0.06;
+  float unfoldRaw = clamp((intro - armDelay) / max(0.55, 1e-3), 0.0, 1.0);
+  float unfold = unfoldRaw * unfoldRaw * (3.0 - 2.0 * unfoldRaw);
+
+  // Birth as a tight luminous ring near the ISCO, then expand outward
+  float collapsedR = mix(uInnerRadius * 0.92, uInnerRadius * 1.04, aPhase * 0.35);
   float r = mix(collapsedR, aRadius, unfold);
 
-  // Keplerian angular velocity — intro spins hard in reverse, then settles forward
-  float kepler = uOrbitalSpeed * pow(max(uInnerRadius * 0.85, max(r, uInnerRadius * 0.5)), -1.45);
-  float spinDir = mix(-4.2, 1.0, unfold);
-  float orbitNoise = snoise(vec3(aPhase * 0.7, r * 0.08, t * 0.04)) * 0.06;
-  float angle = aAngle + spinT * kepler * spinDir * (1.0 + orbitNoise);
-  // Tight winding releases as the disk unfolds (same reverse sense)
-  angle -= (1.0 - unfold) * (2.6 + rNorm0 * 5.5);
+  // Global reverse whip → forward settle (whole disk flips together — consistent & premium)
+  float reverseEnergy = (1.0 - smoothstep(0.48, 0.82, intro)) * mix(2.9, 1.6, intro);
+  float forwardEnergy = smoothstep(0.52, 0.95, intro);
+  float spinMul = -reverseEnergy + forwardEnergy;
 
-  // Coherent spiral turbulence
+  float kepler = uOrbitalSpeed * pow(max(uInnerRadius * 0.85, max(r, uInnerRadius * 0.5)), -1.45);
+  float orbitNoise = snoise(vec3(aPhase * 0.7, r * 0.08, t * 0.04)) * 0.06;
+  float angle = aAngle + spinT * kepler * spinMul * (1.0 + orbitNoise);
+  // Gentle logarithmic unwind as arms open
+  angle -= (1.0 - unfold) * (0.9 + rNorm0 * 2.4);
+
+  // Quiet turbulence during birth → full disk energy after settle
+  float turbGate = mix(0.12, 1.0, smoothstep(0.45, 1.0, intro));
   float nFreq = uNoiseFrequency * uNoiseScale;
   vec3 nPos = vec3(cos(angle) * r * 0.12, aPhase, sin(angle) * r * 0.12) * nFreq + aNoiseOffset;
-  float turb = snoise(nPos + vec3(0.0, t * 0.1, 0.0)) * uTurbulence;
-  float turb2 = snoise(nPos * 1.8 + vec3(t * 0.07)) * uTurbulence * 0.45;
+  float turb = snoise(nPos + vec3(0.0, t * 0.1, 0.0)) * uTurbulence * turbGate;
+  float turb2 = snoise(nPos * 1.8 + vec3(t * 0.07)) * uTurbulence * 0.45 * turbGate;
 
-  r += turb * 0.28 * (r / uOuterRadius) * mix(0.35, 1.0, unfold);
+  r += turb * 0.28 * (r / uOuterRadius);
   angle += turb2 * 0.1;
 
-  // Thin disk thickness — denser near midplane; thicker flash during ignition
-  float thickness = mix(0.04, 0.38, pow(rNorm0, 0.7)) * mix(1.55, 1.0, unfold);
+  // Thin disk — slight lift during ignition, then settle flat
+  float thickness = mix(0.04, 0.38, pow(rNorm0, 0.7)) * mix(1.25, 1.0, unfold);
   float y = sin(t * 0.75 + aPhase * 6.2831) * thickness * 0.3 + turb * thickness * 0.2;
 
   vec3 pos = vec3(cos(angle) * r, y, sin(angle) * r);
@@ -190,7 +196,7 @@ void main() {
   // Light mode: fine sand grains — much smaller than dark additive glow
   float themeSize = mix(1.0, 0.5, uThemeMode);
   float warpBoost = 1.0 + nearHole * 0.45;
-  float introSize = mix(1.65, 1.0, unfold);
+  float introSize = 1.0 + 0.28 * (1.0 - unfold);
   gl_PointSize = (52.0 * aScale * uParticleSize * sizeBoost * themeSize * warpBoost * introSize) / max(-mvPosition.z, 0.5);
   // Cap light-mode points tightly so they stay sand-like, not globules
   float maxSize = mix(48.0, 8.0, uThemeMode);
@@ -204,8 +210,9 @@ void main() {
   float outerFloor = mix(0.22, 0.38, uThemeMode);
   float radialBright = mix(1.35, outerFloor, pow(rNorm, 0.9)) + isco * 0.35;
   float depthFade = clamp(22.0 / max(-mvPosition.z, 1.0), 0.28, 1.0);
-  float introFade = smoothstep(0.0, 0.1, intro);
-  float introBloom = mix(1.7, 1.0, unfold);
+  // Soft fade-in + mid-intro bloom peak, then settle to steady state
+  float introFade = smoothstep(0.0, 0.16, intro);
+  float introBloom = 1.0 + 0.32 * (4.0 * intro * (1.0 - intro));
   vAlpha = lifeFade * radialBright * depthFade * doppler * mix(1.0, 0.88, uThemeMode) * introFade * introBloom;
 
   // Dark: luminous warm → magenta → periwinkle (additive)
@@ -286,7 +293,7 @@ void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(vViewDir);
   float intro = clamp(uIntro, 0.0, 1.0);
-  float introGlow = mix(0.35, 1.0, smoothstep(0.0, 0.45, intro)) * mix(1.55, 1.0, intro);
+  float introGlow = smoothstep(0.0, 0.18, intro) * (1.0 + 0.38 * (4.0 * intro * (1.0 - intro)));
 
   // View-space fresnel — bright Einstein-ring limb
   float ndotv = abs(dot(n, v));
@@ -361,7 +368,7 @@ varying float vAngle;
 
 void main() {
   float intro = clamp(uIntro, 0.0, 1.0);
-  float introGlow = mix(0.2, 1.0, smoothstep(0.05, 0.4, intro)) * mix(1.65, 1.0, intro);
+  float introGlow = smoothstep(0.04, 0.22, intro) * (1.0 + 0.42 * (4.0 * intro * (1.0 - intro)));
 
   // Very thin bright band — photon sphere, not a thick Saturn ring
   float radial = abs(vUv.y - 0.5) * 2.0;
@@ -420,7 +427,7 @@ void main() {
   float r = length(vWorldPos);
   float dist = r - uHorizonRadius;
   float intro = clamp(uIntro, 0.0, 1.0);
-  float introGlow = mix(0.25, 1.0, smoothstep(0.0, 0.5, intro)) * mix(1.45, 1.0, intro);
+  float introGlow = smoothstep(0.0, 0.2, intro) * (1.0 + 0.35 * (4.0 * intro * (1.0 - intro)));
 
   float distort = exp(-dist * dist * (0.9 / max(uGravDistortion, 0.05))) * uGravStrength;
   float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.8);
