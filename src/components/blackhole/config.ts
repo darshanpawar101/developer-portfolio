@@ -29,6 +29,8 @@ export type BlackHoleConfig = {
 
   orbitalSpeed: number;
   animationSpeed: number;
+  /** Seconds for the first-load spiral birth (0 = skip) */
+  introDuration: number;
   turbulenceStrength: number;
   noiseFrequency: number;
   noiseScale: number;
@@ -73,6 +75,7 @@ export const DEFAULT_BLACK_HOLE_CONFIG: BlackHoleConfig = {
 
   orbitalSpeed: 1.35,
   animationSpeed: 1.0,
+  introDuration: 2.85,
   turbulenceStrength: 0.42,
   noiseFrequency: 1.55,
   noiseScale: 0.9,

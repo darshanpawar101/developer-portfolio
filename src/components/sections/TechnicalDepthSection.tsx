@@ -38,9 +38,8 @@ const deepDives = [
 
 export function TechnicalDepthSection() {
   return (
-    <section id="technical-depth" className="section-shell relative z-10 w-full bg-background/10">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_40%_50%_at_70%_30%,color-mix(in_oklch,var(--accent-warm-glow)_7%,transparent),transparent)] pointer-events-none" aria-hidden />
-      <div className="section-content relative z-10">
+    <section id="technical-depth" className="section-shell relative z-10 w-full bg-background/10 backdrop-blur-sm">
+      <div className="section-content">
         <FadeIn className="text-center mb-16">
           <p className="eyebrow mb-4">Deep Dives</p>
           <h2 className="text-3xl md:text-5xl font-semibold leading-tight mb-4 text-foreground">

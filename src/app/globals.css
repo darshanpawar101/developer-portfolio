@@ -236,9 +236,9 @@ body,
 .text-gradient-accent {
   background: linear-gradient(
     135deg,
-    var(--accent) 0%,
-    var(--accent-warm) 42%,
-    var(--accent) 100%
+    oklch(from var(--accent) l calc(c * 1.15) h) 0%,
+    oklch(from var(--accent-warm) l calc(c * 1.15) h) 42%,
+    oklch(from var(--accent) l calc(c * 1.15) h) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;

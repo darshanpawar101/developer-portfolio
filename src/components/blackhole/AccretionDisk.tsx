@@ -8,7 +8,7 @@ import { generateAccretionDisk } from "./geometry";
 import { accretionVertex, accretionFragment } from "./shaders";
 import { disposeObject3D } from "./dispose";
 import { useMouseOnPlane } from "./useMouseOnPlane";
-import { useBlackHoleTime } from "./timeContext";
+import { useBlackHoleTime, useBlackHoleIntro, useBlackHoleSpinTime } from "./timeContext";
 
 /** GPU-driven logarithmic spiral accretion disk with mouse deflection */
 export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
@@ -17,6 +17,8 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
   const { camera } = useThree();
   const mouse = useMouseOnPlane(pointsRef);
   const sharedTime = useBlackHoleTime();
+  const sharedIntro = useBlackHoleIntro();
+  const sharedSpinTime = useBlackHoleSpinTime();
   const localCamera = useMemo(() => new THREE.Vector3(), []);
   const invMatrix = useMemo(() => new THREE.Matrix4(), []);
   const lastMouse = useMemo(() => new THREE.Vector3(999, 999, 999), []);
@@ -44,6 +46,7 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
   const uniforms = useMemo(
     () => ({
       uTime: sharedTime,
+      uSpinTime: sharedSpinTime,
       uOrbitalSpeed: { value: config.orbitalSpeed },
       uAnimationSpeed: { value: config.animationSpeed },
       uTurbulence: { value: config.turbulenceStrength },
@@ -60,6 +63,7 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
       uMouse: { value: new THREE.Vector3() },
       uMouseInfluence: { value: config.mouseInfluence },
       uCameraPos: { value: new THREE.Vector3() },
+      uIntro: sharedIntro,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -105,14 +109,14 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
       config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
   }, [config.themeMode]);
 
-  // Camera + disk are static — cache local-space camera once matrices settle
+  // Camera dollies during intro — keep local-space camera fresh until settle
   useFrame(() => {
-    if (!cameraCached.current && pointsRef.current) {
+    if (pointsRef.current && (!cameraCached.current || sharedIntro.value < 1)) {
       pointsRef.current.updateWorldMatrix(true, false);
       invMatrix.copy(pointsRef.current.matrixWorld).invert();
       localCamera.copy(camera.position).applyMatrix4(invMatrix);
       uniforms.uCameraPos.value.copy(localCamera);
-      cameraCached.current = true;
+      if (sharedIntro.value >= 1) cameraCached.current = true;
     }
 
     if (

@@ -26,9 +26,8 @@ const services = [
 
 export function ServicesSection() {
   return (
-    <section id="services" className="section-shell relative z-10 bg-background/60 backdrop-blur-xs">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_40%_50%_at_80%_20%,color-mix(in_oklch,var(--accent-warm-glow)_8%,transparent),transparent)] pointer-events-none" aria-hidden />
-      <div className="section-content relative z-10">
+    <section id="services" className="section-shell relative z-10 bg-background/10 backdrop-blur-sm">
+      <div className="section-content">
         <FadeIn className="text-center mb-16">
           <p className="eyebrow mb-4">Expertise</p>
           <h2 className="text-3xl md:text-5xl font-semibold leading-tight mb-4 text-foreground">

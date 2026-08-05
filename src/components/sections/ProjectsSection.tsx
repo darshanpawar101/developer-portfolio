@@ -43,9 +43,8 @@ const projects: Project[] = [
 
 export function ProjectsSection() {
   return (
-    <section id="projects" className="section-shell relative z-10 bg-background/60">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_45%_40%_at_20%_10%,color-mix(in_oklch,var(--accent-glow)_9%,transparent),transparent)] pointer-events-none" aria-hidden />
-      <div className="section-content relative z-10">
+    <section id="projects" className="section-shell relative z-10 bg-background/10 backdrop-blur-sm">
+      <div className="section-content">
         <FadeIn className="text-center mb-16">
           <p className="eyebrow mb-4">Portfolio</p>
           <h2 className="text-3xl md:text-5xl font-semibold leading-tight mb-4 text-foreground">

@@ -35,10 +35,8 @@ export function MetricsSection() {
   ]
 
   return (
-    <section id="metrics" className="section-shell relative z-10 border-y border-border bg-background/10 backdrop-blur-xs">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_20%_50%_at_50%_50%,color-mix(in_oklch,var(--accent-glow)_12%,transparent),transparent)]" />
-
-      <div className="section-content relative z-10">
+    <section id="metrics" className="section-shell relative z-10 border-y border-border bg-background/10 backdrop-blur-sm">
+      <div className="section-content">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-4 max-w-5xl mx-auto">
           {metrics.map((metric, i) => (
             <motion.div

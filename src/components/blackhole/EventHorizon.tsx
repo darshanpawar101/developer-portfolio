@@ -12,12 +12,13 @@ import {
   lensingFragment,
 } from "./shaders";
 import { disposeObject3D } from "./dispose";
-import { useBlackHoleTime } from "./timeContext";
+import { useBlackHoleTime, useBlackHoleIntro } from "./timeContext";
 
 /** Stationary event-horizon sphere — black core (dark) / pearl core (light) with luminous limb */
 export function EventHorizon({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const sharedTime = useBlackHoleTime();
+  const sharedIntro = useBlackHoleIntro();
 
   const uniforms = useMemo(
     () => ({
@@ -25,6 +26,7 @@ export function EventHorizon({ config }: { config: BlackHoleConfig }) {
       uGlowIntensity: { value: config.glowIntensity },
       uTime: sharedTime,
       uAnimationSpeed: { value: config.animationSpeed },
+      uIntro: sharedIntro,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -62,6 +64,7 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const sharedTime = useBlackHoleTime();
+  const sharedIntro = useBlackHoleIntro();
 
   const uniforms = useMemo(
     () => ({
@@ -69,6 +72,7 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
       uThemeMode: { value: config.themeMode },
       uGlowIntensity: { value: config.glowIntensity },
       uAnimationSpeed: { value: config.animationSpeed },
+      uIntro: sharedIntro,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -115,6 +119,7 @@ export function LensingShell({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const sharedTime = useBlackHoleTime();
+  const sharedIntro = useBlackHoleIntro();
 
   const uniforms = useMemo(
     () => ({
@@ -125,6 +130,7 @@ export function LensingShell({ config }: { config: BlackHoleConfig }) {
       uThemeMode: { value: config.themeMode },
       uGlowIntensity: { value: config.glowIntensity },
       uAnimationSpeed: { value: config.animationSpeed },
+      uIntro: sharedIntro,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []

@@ -73,6 +73,7 @@ export const accretionVertex = /* glsl */ `
 ${GLSL_NOISE}
 
 uniform float uTime;
+uniform float uSpinTime;
 uniform float uOrbitalSpeed;
 uniform float uAnimationSpeed;
 uniform float uTurbulence;
@@ -88,6 +89,7 @@ uniform float uHorizonRadius;
 uniform vec3 uMouse;
 uniform float uMouseInfluence;
 uniform vec3 uCameraPos;
+uniform float uIntro;
 
 attribute float aRadius;
 attribute float aAngle;
@@ -104,12 +106,24 @@ varying float vRadiusNorm;
 
 void main() {
   float t = uTime * uAnimationSpeed;
-  float r = aRadius;
+  float spinT = uSpinTime;
+  float intro = clamp(uIntro, 0.0, 1.0);
+  // Stagger by phase so arms ignite as a cascading spiral, not a uniform bloom
+  float stagger = clamp(intro * 1.4 - aPhase * 0.38, 0.0, 1.0);
+  float unfold = stagger * stagger * (3.0 - 2.0 * stagger);
 
-  // Keplerian angular velocity — inner disk races, outer drifts
-  float kepler = uOrbitalSpeed * pow(max(uInnerRadius * 0.85, r), -1.45);
+  float rNorm0 = clamp((aRadius - uInnerRadius) / max(uOuterRadius - uInnerRadius, 0.001), 0.0, 1.0);
+  // Birth near the ISCO, then erupt outward along the arm
+  float collapsedR = mix(uHorizonRadius * 1.02, uInnerRadius * 0.98, aPhase);
+  float r = mix(collapsedR, aRadius, unfold);
+
+  // Keplerian angular velocity — intro spins hard in reverse, then settles forward
+  float kepler = uOrbitalSpeed * pow(max(uInnerRadius * 0.85, max(r, uInnerRadius * 0.5)), -1.45);
+  float spinDir = mix(-4.2, 1.0, unfold);
   float orbitNoise = snoise(vec3(aPhase * 0.7, r * 0.08, t * 0.04)) * 0.06;
-  float angle = aAngle + t * kepler * (1.0 + orbitNoise);
+  float angle = aAngle + spinT * kepler * spinDir * (1.0 + orbitNoise);
+  // Tight winding releases as the disk unfolds (same reverse sense)
+  angle -= (1.0 - unfold) * (2.6 + rNorm0 * 5.5);
 
   // Coherent spiral turbulence
   float nFreq = uNoiseFrequency * uNoiseScale;
@@ -117,12 +131,11 @@ void main() {
   float turb = snoise(nPos + vec3(0.0, t * 0.1, 0.0)) * uTurbulence;
   float turb2 = snoise(nPos * 1.8 + vec3(t * 0.07)) * uTurbulence * 0.45;
 
-  r += turb * 0.28 * (r / uOuterRadius);
+  r += turb * 0.28 * (r / uOuterRadius) * mix(0.35, 1.0, unfold);
   angle += turb2 * 0.1;
 
-  // Thin disk thickness — denser near midplane
-  float rNorm0 = clamp((aRadius - uInnerRadius) / max(uOuterRadius - uInnerRadius, 0.001), 0.0, 1.0);
-  float thickness = mix(0.04, 0.38, pow(rNorm0, 0.7));
+  // Thin disk thickness — denser near midplane; thicker flash during ignition
+  float thickness = mix(0.04, 0.38, pow(rNorm0, 0.7)) * mix(1.55, 1.0, unfold);
   float y = sin(t * 0.75 + aPhase * 6.2831) * thickness * 0.3 + turb * thickness * 0.2;
 
   vec3 pos = vec3(cos(angle) * r, y, sin(angle) * r);
@@ -177,7 +190,8 @@ void main() {
   // Light mode: fine sand grains — much smaller than dark additive glow
   float themeSize = mix(1.0, 0.5, uThemeMode);
   float warpBoost = 1.0 + nearHole * 0.45;
-  gl_PointSize = (52.0 * aScale * uParticleSize * sizeBoost * themeSize * warpBoost) / max(-mvPosition.z, 0.5);
+  float introSize = mix(1.65, 1.0, unfold);
+  gl_PointSize = (52.0 * aScale * uParticleSize * sizeBoost * themeSize * warpBoost * introSize) / max(-mvPosition.z, 0.5);
   // Cap light-mode points tightly so they stay sand-like, not globules
   float maxSize = mix(48.0, 8.0, uThemeMode);
   gl_PointSize = clamp(gl_PointSize, 0.9, maxSize);
@@ -190,7 +204,9 @@ void main() {
   float outerFloor = mix(0.22, 0.38, uThemeMode);
   float radialBright = mix(1.35, outerFloor, pow(rNorm, 0.9)) + isco * 0.35;
   float depthFade = clamp(22.0 / max(-mvPosition.z, 1.0), 0.28, 1.0);
-  vAlpha = lifeFade * radialBright * depthFade * doppler * mix(1.0, 0.88, uThemeMode);
+  float introFade = smoothstep(0.0, 0.1, intro);
+  float introBloom = mix(1.7, 1.0, unfold);
+  vAlpha = lifeFade * radialBright * depthFade * doppler * mix(1.0, 0.88, uThemeMode) * introFade * introBloom;
 
   // Dark: luminous warm → magenta → periwinkle (additive)
   // Light: ink amber → violet → slate (sharp sand on pale UI)
@@ -260,6 +276,7 @@ uniform float uThemeMode;
 uniform float uGlowIntensity;
 uniform float uTime;
 uniform float uAnimationSpeed;
+uniform float uIntro;
 
 varying vec3 vNormal;
 varying vec3 vViewDir;
@@ -268,6 +285,8 @@ varying vec3 vWorldPos;
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(vViewDir);
+  float intro = clamp(uIntro, 0.0, 1.0);
+  float introGlow = mix(0.35, 1.0, smoothstep(0.0, 0.45, intro)) * mix(1.55, 1.0, intro);
 
   // View-space fresnel — bright Einstein-ring limb
   float ndotv = abs(dot(n, v));
@@ -275,7 +294,7 @@ void main() {
   float limb = smoothstep(0.15, 0.85, fresnel);
 
   // Soft corona just outside the silhouette
-  float corona = pow(fresnel, 1.6) * uGlowIntensity;
+  float corona = pow(fresnel, 1.6) * uGlowIntensity * introGlow;
 
   // Warm accretion backlight + cool lensing tint
   vec3 warm = vec3(1.0, 0.55, 0.25);
@@ -289,9 +308,9 @@ void main() {
 
   // Shared orange ↔ purple accretion rim (same energy both themes)
   vec3 rim = rimCol * corona * 1.8;
-  rim += vec3(1.0, 0.9, 0.75) * ring * 2.2 * uGlowIntensity;
-  rim += cool * pow(fresnel, 5.0) * 0.65;
-  rim += warm * limb * 0.22;
+  rim += vec3(1.0, 0.9, 0.75) * ring * 2.2 * uGlowIntensity * introGlow;
+  rim += cool * pow(fresnel, 5.0) * 0.65 * introGlow;
+  rim += warm * limb * 0.22 * introGlow;
 
   if (uThemeMode > 0.5) {
     // Light mode — pearl core + the same orange/purple photon-sphere shine as dark
@@ -335,11 +354,15 @@ uniform float uTime;
 uniform float uThemeMode;
 uniform float uGlowIntensity;
 uniform float uAnimationSpeed;
+uniform float uIntro;
 
 varying vec2 vUv;
 varying float vAngle;
 
 void main() {
+  float intro = clamp(uIntro, 0.0, 1.0);
+  float introGlow = mix(0.2, 1.0, smoothstep(0.05, 0.4, intro)) * mix(1.65, 1.0, intro);
+
   // Very thin bright band — photon sphere, not a thick Saturn ring
   float radial = abs(vUv.y - 0.5) * 2.0;
   float ring = exp(-radial * radial * 42.0);
@@ -352,7 +375,7 @@ void main() {
   vec3 col = mix(cool, hot, side);
 
   // Light mode: richer ring so it reads against the pearl core + pale UI
-  float alpha = ring * shimmer * uGlowIntensity * mix(1.35, 1.55, uThemeMode);
+  float alpha = ring * shimmer * uGlowIntensity * mix(1.35, 1.55, uThemeMode) * introGlow;
 
   if (uThemeMode > 0.5) {
     // Normal blending — unpremultiplied color
@@ -387,6 +410,7 @@ uniform float uGravStrength;
 uniform float uThemeMode;
 uniform float uGlowIntensity;
 uniform float uAnimationSpeed;
+uniform float uIntro;
 
 varying vec3 vWorldPos;
 varying vec3 vNormal;
@@ -395,6 +419,8 @@ varying vec3 vViewDir;
 void main() {
   float r = length(vWorldPos);
   float dist = r - uHorizonRadius;
+  float intro = clamp(uIntro, 0.0, 1.0);
+  float introGlow = mix(0.25, 1.0, smoothstep(0.0, 0.5, intro)) * mix(1.45, 1.0, intro);
 
   float distort = exp(-dist * dist * (0.9 / max(uGravDistortion, 0.05))) * uGravStrength;
   float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.8);
@@ -407,7 +433,7 @@ void main() {
   vec3 cool = mix(vec3(0.4, 0.55, 1.0), vec3(0.45, 0.42, 0.92), uThemeMode);
   vec3 col = mix(warm, cool, fresnel);
 
-  float alpha = distort * band * fresnel * pulse * 0.75 * uGlowIntensity;
+  float alpha = distort * band * fresnel * pulse * 0.75 * uGlowIntensity * introGlow;
   // Light mode corona: slightly stronger so haze wraps the pearl sphere
   alpha *= mix(1.25, 1.35, uThemeMode);
   alpha *= smoothstep(2.6, 0.4, dist);
