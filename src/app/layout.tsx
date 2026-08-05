@@ -8,18 +8,21 @@ const syne = Syne({
   variable: "--font-syne",
   subsets: ["latin"],
   weight: ["500", "600", "700", "800"],
+  display: "swap",
 });
 
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains",
   subsets: ["latin"],
   weight: ["400", "500", "600"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -58,7 +61,7 @@ export const metadata: Metadata = {
     creator: "@darshanpawar",
   },
   icons: {
-    icon: "public/favicon.ico",
+    icon: [{ url: "/favicon.ico", type: "image/x-icon" }],
   },
 };
 

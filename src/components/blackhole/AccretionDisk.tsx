@@ -8,6 +8,7 @@ import { generateAccretionDisk } from "./geometry";
 import { accretionVertex, accretionFragment } from "./shaders";
 import { disposeObject3D } from "./dispose";
 import { useMouseOnPlane } from "./useMouseOnPlane";
+import { useBlackHoleTime } from "./timeContext";
 
 /** GPU-driven logarithmic spiral accretion disk with mouse deflection */
 export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
@@ -15,8 +16,11 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const { camera } = useThree();
   const mouse = useMouseOnPlane(pointsRef);
+  const sharedTime = useBlackHoleTime();
   const localCamera = useMemo(() => new THREE.Vector3(), []);
   const invMatrix = useMemo(() => new THREE.Matrix4(), []);
+  const lastMouse = useMemo(() => new THREE.Vector3(999, 999, 999), []);
+  const cameraCached = useRef(false);
 
   const attributes = useMemo(
     () => generateAccretionDisk(config),
@@ -39,7 +43,7 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
 
   const uniforms = useMemo(
     () => ({
-      uTime: { value: 0 },
+      uTime: sharedTime,
       uOrbitalSpeed: { value: config.orbitalSpeed },
       uAnimationSpeed: { value: config.animationSpeed },
       uTurbulence: { value: config.turbulenceStrength },
@@ -76,25 +80,48 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
     uniforms.uHorizonRadius.value = config.eventHorizonRadius;
     uniforms.uGlowIntensity.value = config.glowIntensity;
     uniforms.uMouseInfluence.value = config.mouseInfluence;
-  }, [config, uniforms]);
+  }, [
+    config.orbitalSpeed,
+    config.animationSpeed,
+    config.turbulenceStrength,
+    config.noiseScale,
+    config.noiseFrequency,
+    config.diskInnerRadius,
+    config.diskOuterRadius,
+    config.particleSize,
+    config.gravitationalStrength,
+    config.gravitationalDistortion,
+    config.themeMode,
+    config.eventHorizonRadius,
+    config.glowIntensity,
+    config.mouseInfluence,
+    uniforms,
+  ]);
 
   useEffect(() => {
     if (!materialRef.current) return;
+    // Blending change does not require program recompile
     materialRef.current.blending =
       config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
-    materialRef.current.needsUpdate = true;
   }, [config.themeMode]);
 
-  useFrame((_, delta) => {
-    uniforms.uTime.value += delta;
-    // Mouse is already in local disk space from useMouseOnPlane(pointsRef)
-    uniforms.uMouse.value.copy(mouse);
-
-    // Camera into local space for Doppler / warp view terms
-    if (pointsRef.current) {
+  // Camera + disk are static — cache local-space camera once matrices settle
+  useFrame(() => {
+    if (!cameraCached.current && pointsRef.current) {
+      pointsRef.current.updateWorldMatrix(true, false);
       invMatrix.copy(pointsRef.current.matrixWorld).invert();
       localCamera.copy(camera.position).applyMatrix4(invMatrix);
       uniforms.uCameraPos.value.copy(localCamera);
+      cameraCached.current = true;
+    }
+
+    if (
+      Math.abs(mouse.x - lastMouse.x) > 1e-4 ||
+      Math.abs(mouse.y - lastMouse.y) > 1e-4 ||
+      Math.abs(mouse.z - lastMouse.z) > 1e-4
+    ) {
+      uniforms.uMouse.value.copy(mouse);
+      lastMouse.copy(mouse);
     }
   });
 
@@ -111,7 +138,6 @@ export function AccretionDisk({ config }: { config: BlackHoleConfig }) {
         <bufferAttribute attach="attributes-position" args={[attributes.positions, 3]} />
         <bufferAttribute attach="attributes-aRadius" args={[attributes.aRadius, 1]} />
         <bufferAttribute attach="attributes-aAngle" args={[attributes.aAngle, 1]} />
-        <bufferAttribute attach="attributes-aArm" args={[attributes.aArm, 1]} />
         <bufferAttribute attach="attributes-aScale" args={[attributes.aScale, 1]} />
         <bufferAttribute attach="attributes-aBrightness" args={[attributes.aBrightness, 1]} />
         <bufferAttribute attach="attributes-aPhase" args={[attributes.aPhase, 1]} />

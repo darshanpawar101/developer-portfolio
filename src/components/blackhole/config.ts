@@ -107,7 +107,8 @@ export function adaptiveParticleCount(requested: number): number {
   };
   const mem = nav.deviceMemory ?? 8;
   const cores = nav.hardwareConcurrency ?? 4;
-  const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches;
+  const mobile =
+    typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches;
 
   if (mobile || mem <= 2) return Math.min(requested, 14000);
   if (mem <= 4 || cores <= 4) return Math.min(requested, 24000);

@@ -138,7 +138,6 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-    text-rendering: geometricPrecision;
   }
 
   h1, h2, h3, h4 {
@@ -156,15 +155,23 @@ html {
   scroll-padding-top: 5rem;
 }
 
-/* Smooth theme-switch transitions on every element */
-*, *::before, *::after {
-  transition-property: background-color, border-color, color, box-shadow;
+/* Theme-switch transitions — scoped (not universal *) to avoid site-wide style thrash */
+html,
+body,
+.bg-background,
+.bg-card,
+.bg-muted,
+.bg-secondary,
+.bg-accent,
+.border-border,
+.text-foreground,
+.text-muted-foreground,
+.text-accent,
+.bg-radial-page,
+.bg-grid-overlay {
+  transition-property: background-color, border-color, color, box-shadow, opacity;
   transition-duration: 300ms;
   transition-timing-function: ease;
-}
-/* But NOT for transforms / opacity (would slow animations down) */
-[data-framer-motion], [data-motion] {
-  transition: none;
 }
 
 
@@ -216,18 +223,6 @@ html {
   letter-spacing: 0.1em;
 }
 
-/* ── Elevated surface card ───────────────────────────────────────────────── */
-.surface {
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in oklch, var(--card) 96%, white 4%),
-      color-mix(in oklch, var(--card) 88%, black 12%)
-    );
-  border: 1px solid color-mix(in oklch, var(--border) 78%, transparent);
-  box-shadow: 0 24px 80px color-mix(in oklch, black 24%, transparent);
-}
-
 /* ── Quiet link ──────────────────────────────────────────────────────────── */
 .quiet-link {
   color: var(--muted-foreground);
@@ -274,9 +269,6 @@ html {
 /* Soft accent glow utility for interactive nodes */
 .accent-glow {
   box-shadow: 0 0 12px color-mix(in oklch, var(--accent-glow) 45%, transparent);
-}
-.accent-glow-warm {
-  box-shadow: 0 0 14px color-mix(in oklch, var(--accent-warm-glow) 40%, transparent);
 }
 
 /* ── Grid overlay (dual-scale, full-viewport) ────────────────────────────── */
@@ -346,33 +338,4 @@ html {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* ── Hero Section ambient animations ─────────────────────────────────── */
-@keyframes gradientShift {
-  0%   { background-position: 0%   50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0%   50%; }
-}
-
-@keyframes shimmerSweep {
-  0%   { background-position: -200% 0; }
-  100% { background-position:  200% 0; }
-}
-
-@keyframes orbDrift1 {
-  0%, 100% { transform: translate(0px, 0px) scale(1); }
-  33%       { transform: translate(30px, 20px) scale(1.08); }
-  66%       { transform: translate(-15px, 35px) scale(0.95); }
-}
-
-@keyframes orbDrift2 {
-  0%, 100% { transform: translate(0px, 0px) scale(1); }
-  40%       { transform: translate(-25px, -20px) scale(1.1); }
-  70%       { transform: translate(20px, -35px) scale(0.92); }
-}
-
-@keyframes floatY {
-  0%, 100% { transform: translateY(0px);  opacity: 0.2; }
-  50%       { transform: translateY(-18px); opacity: 0.6; }
 }

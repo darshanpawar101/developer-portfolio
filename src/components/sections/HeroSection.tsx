@@ -1,106 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useMotionValue, useSpring, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import Image from "next/image";
-import { useRef } from "react";
-
-const cardFrameClass =
-  "absolute aspect-[4/3] rounded-2xl border border-border/70 bg-card/40 p-1.5 sm:p-2 md:p-3 backdrop-blur-xl shadow-lg shadow-black/5 dark:shadow-black/25 overflow-hidden";
-
-const heroCards = [
-  {
-    src: "/taskapp.webp",
-    alt: "Task Management App",
-    href: "#projects",
-    wrapClass: `${cardFrameClass} z-10 -rotate-6 top-[0%] left-[0%] w-[78%]`,
-    priority: false,
-  },
-  {
-    src: "/finance.webp",
-    alt: "Finance Dashboard",
-    href: "#projects",
-    wrapClass: `${cardFrameClass} z-20 top-[4%] right-[0%] w-[86%]`,
-    priority: false,
-  },
-  {
-    src: "/travelapp.webp",
-    alt: "Travel Mobile App",
-    href: "#projects",
-    wrapClass: `${cardFrameClass} z-30 -rotate-6 bottom-[0%] left-[8%] w-[82%]`,
-    priority: true,
-  },
-] as const;
 
 const ease = [0.16, 1, 0.3, 1] as const;
-
-function ImageCard({
-  src,
-  alt,
-  href,
-  wrapClass,
-  priority = false,
-}: {
-  src: string;
-  alt: string;
-  href: string;
-  wrapClass: string;
-  priority?: boolean;
-}) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  const rx = useMotionValue(0);
-  const ry = useMotionValue(0);
-  const srx = useSpring(rx, { stiffness: 120, damping: 22 });
-  const sry = useSpring(ry, { stiffness: 120, damping: 22 });
-
-  function handleMove(e: React.MouseEvent<HTMLAnchorElement>) {
-    const rect = ref.current!.getBoundingClientRect();
-    rx.set(((e.clientY - rect.top - rect.height / 2) / (rect.height / 2)) * -7);
-    ry.set(((e.clientX - rect.left - rect.width / 2) / (rect.width / 2)) * 7);
-  }
-  function handleLeave() {
-    rx.set(0);
-    ry.set(0);
-  }
-
-  return (
-    <motion.a
-      ref={ref}
-      href={href}
-      onMouseMove={handleMove}
-      onMouseLeave={handleLeave}
-      style={{
-        rotateX: srx,
-        rotateY: sry,
-        transformStyle: "preserve-3d",
-        perspective: 800,
-      }}
-      whileHover={{ scale: 1.025 }}
-      transition={{ type: "spring", stiffness: 200, damping: 24 }}
-      className={`${wrapClass} group cursor-pointer block`}
-      aria-label={`View ${alt} in projects`}
-    >
-      <div
-        className="absolute inset-0 rounded-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        style={{ boxShadow: "0 0 50px 6px color-mix(in oklch, var(--accent-glow) 40%, transparent)" }}
-      />
-      <div className="relative w-full h-full rounded-xl overflow-hidden bg-muted ring-1 ring-inset ring-border/50">
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          priority={priority}
-          className="object-cover group-hover:scale-[1.025] transition-transform duration-500"
-          sizes="(max-width: 1024px) 100vw, 50vw"
-        />
-        <div className="absolute inset-0 bg-gradient-to-tr from-accent/10 via-transparent to-transparent mix-blend-overlay" />
-        <div className="absolute inset-0 bg-gradient-to-t from-background/20 via-background/10 to-transparent" />
-        <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
-      </div>
-    </motion.a>
-  );
-}
 
 export function HeroSection() {
   const shouldReduceMotion = useReducedMotion();
@@ -185,33 +89,6 @@ export function HeroSection() {
               ))}
             </motion.div>
           </motion.div>
-
-          {/* <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.8, ease, delay: 0.1 }}
-            className="flex-[1.35] w-full min-w-0 flex justify-center lg:justify-end mt-8 lg:mt-0 relative z-10"
-            style={{ perspective: "1000px" }}
-          >
-            <div className="relative w-full max-w-full h-[380px] sm:h-[480px] md:h-[600px] lg:h-[720px] xl:h-[800px]">
-              <div
-                className="absolute inset-6 sm:inset-8 rounded-3xl bg-hero-highlight pointer-events-none opacity-60"
-                aria-hidden
-              />
-              <div className="absolute inset-[8%] sm:inset-[10%] md:inset-[11%] lg:inset-[12%]">
-                {heroCards.map((card) => (
-                  <ImageCard
-                    key={card.src}
-                    src={card.src}
-                    alt={card.alt}
-                    href={card.href}
-                    wrapClass={card.wrapClass}
-                    priority={card.priority}
-                  />
-                ))}
-              </div>
-            </div>
-          </motion.div> */}
         </div>
       </section>
     </div>

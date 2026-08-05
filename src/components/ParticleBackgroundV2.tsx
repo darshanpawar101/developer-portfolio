@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
 import { useTheme } from "next-themes";
 import {
@@ -33,6 +33,14 @@ export function ParticleBackgroundV2({
     () => false
   );
   const isLight = mounted && theme === "light";
+  const [tabVisible, setTabVisible] = useState(true);
+
+  useEffect(() => {
+    const onVisibility = () => setTabVisible(document.visibilityState === "visible");
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   const config = useMemo(() => {
     const base = resolveConfig(configInput);
@@ -84,6 +92,7 @@ export function ParticleBackgroundV2({
           far: 120,
         }}
         dpr={dpr}
+        frameloop={tabVisible ? "always" : "never"}
         gl={{
           powerPreference: "high-performance",
           alpha: true,

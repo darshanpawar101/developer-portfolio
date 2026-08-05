@@ -91,7 +91,6 @@ uniform vec3 uCameraPos;
 
 attribute float aRadius;
 attribute float aAngle;
-attribute float aArm;
 attribute float aScale;
 attribute float aBrightness;
 attribute float aPhase;
@@ -129,12 +128,12 @@ void main() {
   vec3 pos = vec3(cos(angle) * r, y, sin(angle) * r);
 
   // ── Cinematic gravitational warp (Interstellar-style disk wrap) ──
-  // Material near the horizon bends up/over the silhouette instead of staying flat
-  float distH = max(length(pos.xz) - uHorizonRadius, 0.0);
+  float lenXZ = length(pos.xz);
+  float distH = max(lenXZ - uHorizonRadius, 0.0);
   float nearHole = exp(-distH * (1.1 / max(uGravDistortion, 0.2))) * uGravStrength;
 
   // View-relative side: warp "behind" the hole upward into an Einstein-ring arc
-  vec3 toCam = normalize(uCameraPos - vec3(0.0));
+  vec3 toCam = normalize(uCameraPos);
   vec3 radial = normalize(pos + 1e-5);
   float behind = clamp(dot(radial, -toCam), 0.0, 1.0);
   float front = clamp(dot(radial, toCam), 0.0, 1.0);
@@ -144,19 +143,22 @@ void main() {
   // Slight foreshortening pull toward photon sphere
   float pull = nearHole * 0.5;
   pos.xz = mix(pos.xz, normalize(pos.xz + 1e-5) * (uHorizonRadius * 1.08), pull * 0.45);
+  lenXZ = length(pos.xz);
   // Front-side dip under the silhouette
   pos.y -= nearHole * front * 0.55;
 
   // ── Mouse deflection — local-space repulsion away from cursor ──
   float mouseValid = step(0.15, length(uMouse.xz));
-  float distMouse = length(pos.xz - uMouse.xz);
-  float interactionRadius = 5.5;
-  if (distMouse < interactionRadius && mouseValid > 0.5) {
-    vec3 dir = normalize(vec3(pos.x - uMouse.x, 0.0, pos.z - uMouse.z) + vec3(1e-5));
-    float falloff = 1.0 - (distMouse / interactionRadius);
-    falloff = falloff * falloff; // ease-out like ParticleBackground
-    float centerFactor = smoothstep(uHorizonRadius * 1.1, uOuterRadius * 0.7, length(pos.xz));
-    pos += dir * falloff * 4.0 * centerFactor * uMouseInfluence * mouseValid;
+  if (mouseValid > 0.5) {
+    float distMouse = length(pos.xz - uMouse.xz);
+    float interactionRadius = 5.5;
+    if (distMouse < interactionRadius) {
+      vec3 dir = normalize(vec3(pos.x - uMouse.x, 0.0, pos.z - uMouse.z) + vec3(1e-5));
+      float falloff = 1.0 - (distMouse / interactionRadius);
+      falloff = falloff * falloff;
+      float centerFactor = smoothstep(uHorizonRadius * 1.1, uOuterRadius * 0.7, lenXZ);
+      pos += dir * falloff * 4.0 * centerFactor * uMouseInfluence;
+    }
   }
 
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
@@ -217,13 +219,8 @@ varying float vRadiusNorm;
 void main() {
   vec2 uv = gl_PointCoord - vec2(0.5);
   float d = length(uv);
-
-  float core = pow(smoothstep(0.5, 0.0, d), 2.6);
-  float glow = exp(-d * 4.2) * 0.6 * uGlowIntensity;
-  float soft = exp(-d * 1.9) * 0.25;
-  float shape = clamp(core + glow + soft, 0.0, 1.0);
-
-  float alpha = shape * vAlpha * vBrightness;
+  // Point sprites are squares — skip empty corners before any shading
+  if (d > 0.5) discard;
 
   if (uThemeMode > 0.5) {
     // Sharp sand grain — hard edge, no glow halo
@@ -231,6 +228,11 @@ void main() {
     float a = grain * vAlpha * vBrightness;
     gl_FragColor = vec4(vColor, a);
   } else {
+    float core = pow(smoothstep(0.5, 0.0, d), 2.6);
+    float glow = exp(-d * 4.2) * 0.6 * uGlowIntensity;
+    float soft = exp(-d * 1.9) * 0.25;
+    float shape = clamp(core + glow + soft, 0.0, 1.0);
+    float alpha = shape * vAlpha * vBrightness;
     vec3 col = vColor * (0.4 + core * 1.35);
     gl_FragColor = vec4(col * alpha, alpha);
   }

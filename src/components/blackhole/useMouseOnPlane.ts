@@ -5,13 +5,14 @@
  * matches cursor position even when the disk is tilted.
  */
 
-import { useEffect, useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
   const { camera } = useThree();
   const mouseNdc = useMemo(() => new THREE.Vector2(), []);
+  const lastNdc = useMemo(() => new THREE.Vector2(999, 999), []);
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
   const hit = useMemo(() => new THREE.Vector3(), []);
@@ -21,6 +22,8 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
   const worldPoint = useMemo(() => new THREE.Vector3(), []);
   const invMatrix = useMemo(() => new THREE.Matrix4(), []);
   const quat = useMemo(() => new THREE.Quaternion(), []);
+  const dirty = useRef(false);
+  const settling = useRef(0);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -28,6 +31,8 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
         (e.clientX / window.innerWidth) * 2 - 1,
         -(e.clientY / window.innerHeight) * 2 + 1
       );
+      dirty.current = true;
+      settling.current = 12; // keep lerping a few frames after move
     };
     window.addEventListener("mousemove", onMove, { passive: true });
     return () => window.removeEventListener("mousemove", onMove);
@@ -35,6 +40,18 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
 
   useFrame(() => {
     if (Math.abs(mouseNdc.x) <= 0.001 && Math.abs(mouseNdc.y) <= 0.001) return;
+
+    const ndcMoved =
+      Math.abs(mouseNdc.x - lastNdc.x) > 1e-5 || Math.abs(mouseNdc.y - lastNdc.y) > 1e-5;
+
+    if (!ndcMoved && settling.current <= 0) return;
+    if (ndcMoved) {
+      lastNdc.copy(mouseNdc);
+      settling.current = 12;
+    } else {
+      settling.current -= 1;
+    }
+    dirty.current = false;
 
     const target = targetRef?.current;
     if (target) {

@@ -10,7 +10,6 @@ export type AccretionAttributes = {
   positions: Float32Array;
   aRadius: Float32Array;
   aAngle: Float32Array;
-  aArm: Float32Array;
   aScale: Float32Array;
   aBrightness: Float32Array;
   aPhase: Float32Array;
@@ -49,7 +48,6 @@ export function generateAccretionDisk(config: BlackHoleConfig): AccretionAttribu
   const positions = new Float32Array(count * 3);
   const aRadius = new Float32Array(count);
   const aAngle = new Float32Array(count);
-  const aArm = new Float32Array(count);
   const aScale = new Float32Array(count);
   const aBrightness = new Float32Array(count);
   const aPhase = new Float32Array(count);
@@ -89,7 +87,6 @@ export function generateAccretionDisk(config: BlackHoleConfig): AccretionAttribu
 
     aRadius[i] = rPerturbed;
     aAngle[i] = aPerturbed;
-    aArm[i] = armBase;
 
     aScale[i] = 0.35 + Math.pow(rng(), 1.3) * 0.9;
     // Brighter near inner radius
@@ -111,7 +108,6 @@ export function generateAccretionDisk(config: BlackHoleConfig): AccretionAttribu
     positions,
     aRadius,
     aAngle,
-    aArm,
     aScale,
     aBrightness,
     aPhase,

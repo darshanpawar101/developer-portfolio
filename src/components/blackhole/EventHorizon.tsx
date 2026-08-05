@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { BlackHoleConfig } from "./config";
 import {
@@ -13,16 +12,18 @@ import {
   lensingFragment,
 } from "./shaders";
 import { disposeObject3D } from "./dispose";
+import { useBlackHoleTime } from "./timeContext";
 
 /** Stationary event-horizon sphere — black core (dark) / pearl core (light) with luminous limb */
 export function EventHorizon({ config }: { config: BlackHoleConfig }) {
-  const groupRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
+  const sharedTime = useBlackHoleTime();
 
   const uniforms = useMemo(
     () => ({
       uThemeMode: { value: config.themeMode },
       uGlowIntensity: { value: config.glowIntensity },
-      uTime: { value: 0 },
+      uTime: sharedTime,
       uAnimationSpeed: { value: config.animationSpeed },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -35,30 +36,24 @@ export function EventHorizon({ config }: { config: BlackHoleConfig }) {
     uniforms.uAnimationSpeed.value = config.animationSpeed;
   }, [config.themeMode, config.glowIntensity, config.animationSpeed, uniforms]);
 
-  useFrame((_, delta) => {
-    uniforms.uTime.value += delta;
-  });
-
   useEffect(() => {
-    const group = groupRef.current;
+    const mesh = meshRef.current;
     return () => {
-      if (group) disposeObject3D(group);
+      if (mesh) disposeObject3D(mesh);
     };
   }, []);
 
   return (
-    <group ref={groupRef}>
-      <mesh>
-        <sphereGeometry args={[config.eventHorizonRadius, 64, 64]} />
-        <shaderMaterial
-          vertexShader={horizonVertex}
-          fragmentShader={horizonFragment}
-          uniforms={uniforms}
-          depthWrite
-          toneMapped={false}
-        />
-      </mesh>
-    </group>
+    <mesh ref={meshRef}>
+      <sphereGeometry args={[config.eventHorizonRadius, 64, 64]} />
+      <shaderMaterial
+        vertexShader={horizonVertex}
+        fragmentShader={horizonFragment}
+        uniforms={uniforms}
+        depthWrite
+        toneMapped={false}
+      />
+    </mesh>
   );
 }
 
@@ -66,10 +61,11 @@ export function EventHorizon({ config }: { config: BlackHoleConfig }) {
 export function PhotonRing({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const sharedTime = useBlackHoleTime();
 
   const uniforms = useMemo(
     () => ({
-      uTime: { value: 0 },
+      uTime: sharedTime,
       uThemeMode: { value: config.themeMode },
       uGlowIntensity: { value: config.glowIntensity },
       uAnimationSpeed: { value: config.animationSpeed },
@@ -86,14 +82,10 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
 
   useEffect(() => {
     if (!materialRef.current) return;
+    // Blending change does not require program recompile
     materialRef.current.blending =
       config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
-    materialRef.current.needsUpdate = true;
   }, [config.themeMode]);
-
-  useFrame((_, delta) => {
-    uniforms.uTime.value += delta;
-  });
 
   useEffect(() => {
     const mesh = meshRef.current;
@@ -122,10 +114,11 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
 export function LensingShell({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const sharedTime = useBlackHoleTime();
 
   const uniforms = useMemo(
     () => ({
-      uTime: { value: 0 },
+      uTime: sharedTime,
       uHorizonRadius: { value: config.eventHorizonRadius },
       uGravDistortion: { value: config.gravitationalDistortion },
       uGravStrength: { value: config.gravitationalStrength },
@@ -144,18 +137,21 @@ export function LensingShell({ config }: { config: BlackHoleConfig }) {
     uniforms.uThemeMode.value = config.themeMode;
     uniforms.uGlowIntensity.value = config.glowIntensity;
     uniforms.uAnimationSpeed.value = config.animationSpeed;
-  }, [config, uniforms]);
+  }, [
+    config.eventHorizonRadius,
+    config.gravitationalDistortion,
+    config.gravitationalStrength,
+    config.themeMode,
+    config.glowIntensity,
+    config.animationSpeed,
+    uniforms,
+  ]);
 
   useEffect(() => {
     if (!materialRef.current) return;
     materialRef.current.blending =
       config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
-    materialRef.current.needsUpdate = true;
   }, [config.themeMode]);
-
-  useFrame((_, delta) => {
-    uniforms.uTime.value += delta;
-  });
 
   useEffect(() => {
     const mesh = meshRef.current;
