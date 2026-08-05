@@ -172,31 +172,36 @@ void main() {
   float doppler = mix(0.88, 1.12, approach);
 
   float sizeBoost = mix(1.7, 0.5, pow(rNorm, 0.9));
-  float themeSize = mix(1.0, 0.55, uThemeMode);
+  // Light mode: fine sand grains — much smaller than dark additive glow
+  float themeSize = mix(1.0, 0.5, uThemeMode);
   float warpBoost = 1.0 + nearHole * 0.45;
   gl_PointSize = (52.0 * aScale * uParticleSize * sizeBoost * themeSize * warpBoost) / max(-mvPosition.z, 0.5);
-  gl_PointSize = clamp(gl_PointSize, 0.9, 48.0);
+  // Cap light-mode points tightly so they stay sand-like, not globules
+  float maxSize = mix(48.0, 8.0, uThemeMode);
+  gl_PointSize = clamp(gl_PointSize, 0.9, maxSize);
 
   float life = fract(t / max(aLifetime, 0.1) + aPhase);
   float lifeFade = smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.85, 1.0, life));
 
   // Soft ISCO glow — thinner, quieter inner rim
   float isco = 1.0 - smoothstep(0.0, 0.08, rNorm);
-  float radialBright = mix(1.35, 0.22, pow(rNorm, 0.9)) + isco * 0.35;
+  float outerFloor = mix(0.22, 0.38, uThemeMode);
+  float radialBright = mix(1.35, outerFloor, pow(rNorm, 0.9)) + isco * 0.35;
   float depthFade = clamp(22.0 / max(-mvPosition.z, 1.0), 0.28, 1.0);
-  vAlpha = lifeFade * radialBright * depthFade * doppler * mix(1.0, 0.72, uThemeMode);
+  vAlpha = lifeFade * radialBright * depthFade * doppler * mix(1.0, 0.88, uThemeMode);
 
-  // Temperature gradient: soft warm core → magenta → cool periwinkle
-  vec3 whiteHot = vec3(1.0, 0.94, 0.88);
-  vec3 amber = vec3(1.0, 0.62, 0.28);
-  vec3 magenta = vec3(0.75, 0.35, 0.85);
-  vec3 cool = vec3(0.4, 0.55, 1.0);
+  // Dark: luminous warm → magenta → periwinkle (additive)
+  // Light: ink amber → violet → slate (sharp sand on pale UI)
+  vec3 whiteHot = mix(vec3(1.0, 0.94, 0.88), vec3(0.68, 0.38, 0.16), uThemeMode);
+  vec3 amber = mix(vec3(1.0, 0.62, 0.28), vec3(0.74, 0.34, 0.12), uThemeMode);
+  vec3 magenta = mix(vec3(0.75, 0.35, 0.85), vec3(0.44, 0.20, 0.68), uThemeMode);
+  vec3 cool = mix(vec3(0.4, 0.55, 1.0), vec3(0.26, 0.34, 0.72), uThemeMode);
   vec3 col = mix(whiteHot, amber, smoothstep(0.0, 0.28, rNorm));
   col = mix(col, magenta, smoothstep(0.22, 0.55, rNorm));
   col = mix(col, cool, smoothstep(0.5, 1.0, rNorm));
   col *= doppler;
   col = mix(col, whiteHot, isco * 0.2);
-  vColor = mix(col, col * 0.85, uThemeMode);
+  vColor = col;
 }
 `;
 
@@ -221,8 +226,10 @@ void main() {
   float alpha = shape * vAlpha * vBrightness;
 
   if (uThemeMode > 0.5) {
-    float disk = smoothstep(0.48, 0.12, d);
-    gl_FragColor = vec4(vColor, disk * vAlpha * vBrightness * 0.7);
+    // Sharp sand grain — hard edge, no glow halo
+    float grain = smoothstep(0.42, 0.22, d);
+    float a = grain * vAlpha * vBrightness;
+    gl_FragColor = vec4(vColor, a);
   } else {
     vec3 col = vColor * (0.4 + core * 1.35);
     gl_FragColor = vec4(col * alpha, alpha);
@@ -275,32 +282,28 @@ void main() {
   float mixW = 0.5 + 0.5 * sin(angle * 2.0 + uTime * uAnimationSpeed * 0.4);
   vec3 rimCol = mix(warm, cool, mixW);
 
-  if (uThemeMode > 0.5) {
-    // Light mode — dark core with luminous photon-sphere rim + soft corona
-    // (same language as dark mode, tuned for bright backgrounds)
-    vec3 core = vec3(0.04, 0.035, 0.06);
-    vec3 rim = rimCol * corona * 1.15;
-    float ring = smoothstep(0.5, 0.9, fresnel) * (1.0 - smoothstep(0.9, 1.0, fresnel));
-    rim += vec3(0.85, 0.7, 1.0) * ring * 1.6 * uGlowIntensity;
-    rim += cool * pow(fresnel, 4.5) * 0.55;
-    // Slight warm accretion kiss on the limb
-    rim += warm * limb * 0.25;
+  // Thin hard bright ring at the silhouette edge (shared language)
+  float ring = smoothstep(0.55, 0.92, fresnel) * (1.0 - smoothstep(0.92, 1.0, fresnel));
 
-    vec3 col = mix(core, core + rim, clamp(limb + ring, 0.0, 1.0));
-    // Keep core nearly black while rim reads clearly on light UI
-    col = mix(core, col, max(limb, ring * 1.2));
+  // Shared orange ↔ purple accretion rim (same energy both themes)
+  vec3 rim = rimCol * corona * 1.8;
+  rim += vec3(1.0, 0.9, 0.75) * ring * 2.2 * uGlowIntensity;
+  rim += cool * pow(fresnel, 5.0) * 0.65;
+  rim += warm * limb * 0.22;
+
+  if (uThemeMode > 0.5) {
+    // Light mode — pearl core + the same orange/purple photon-sphere shine as dark
+    float shade = mix(0.9, 1.0, ndotv);
+    vec3 core = vec3(0.985, 0.988, 1.0) * shade;
+    // Subtle cool underpaint so the limb has depth against pale UI
+    core = mix(core, vec3(0.92, 0.93, 0.98), limb * 0.22);
+
+    // Rim sits on white — keep full cinematic strength so orange/purple read clearly
+    vec3 col = core + rim;
     gl_FragColor = vec4(col, 1.0);
   } else {
-    // Dark mode — pure black core, luminous photon-sphere rim so it doesn't vanish
-    vec3 core = vec3(0.0);
-    vec3 rim = rimCol * corona * 1.8;
-    // Thin hard bright ring at the silhouette edge
-    float ring = smoothstep(0.55, 0.92, fresnel) * (1.0 - smoothstep(0.92, 1.0, fresnel));
-    rim += vec3(1.0, 0.9, 0.75) * ring * 2.2 * uGlowIntensity;
-    // Soft outer halo bleed
-    rim += cool * pow(fresnel, 5.0) * 0.65;
-
-    vec3 col = core + rim;
+    // Dark mode — pure black core, luminous photon-sphere rim
+    vec3 col = rim;
     gl_FragColor = vec4(col, 1.0);
   }
 }
@@ -342,13 +345,19 @@ void main() {
 
   // Doppler: one side hotter
   float side = 0.5 + 0.5 * cos(vAngle);
-  vec3 hot = vec3(1.0, 0.88, 0.65);
-  vec3 cool = vec3(0.55, 0.7, 1.0);
+  vec3 hot = mix(vec3(1.0, 0.88, 0.65), vec3(0.95, 0.55, 0.22), uThemeMode);
+  vec3 cool = mix(vec3(0.55, 0.7, 1.0), vec3(0.42, 0.38, 0.95), uThemeMode);
   vec3 col = mix(cool, hot, side);
-  col = mix(col, col * 0.7, uThemeMode);
 
-  float alpha = ring * shimmer * uGlowIntensity * mix(1.35, 0.95, uThemeMode);
-  gl_FragColor = vec4(col * alpha, alpha);
+  // Light mode: richer ring so it reads against the pearl core + pale UI
+  float alpha = ring * shimmer * uGlowIntensity * mix(1.35, 1.55, uThemeMode);
+
+  if (uThemeMode > 0.5) {
+    // Normal blending — unpremultiplied color
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+  } else {
+    gl_FragColor = vec4(col * alpha, alpha);
+  }
 }
 `;
 
@@ -392,16 +401,20 @@ void main() {
   float band = smoothstep(0.0, 0.25, dist) * (1.0 - smoothstep(0.3, 2.2, dist));
   float pulse = 0.88 + 0.12 * sin(uTime * uAnimationSpeed * 1.8 + atan(vWorldPos.z, vWorldPos.x) * 5.0);
 
-  vec3 warm = vec3(1.0, 0.5, 0.22);
-  vec3 cool = vec3(0.4, 0.55, 1.0);
+  vec3 warm = mix(vec3(1.0, 0.5, 0.22), vec3(0.92, 0.48, 0.18), uThemeMode);
+  vec3 cool = mix(vec3(0.4, 0.55, 1.0), vec3(0.45, 0.42, 0.92), uThemeMode);
   vec3 col = mix(warm, cool, fresnel);
-  col = mix(col, col * 0.65, uThemeMode);
 
   float alpha = distort * band * fresnel * pulse * 0.75 * uGlowIntensity;
-  // Light mode needs a visible corona too — previously too faint
-  alpha *= mix(1.25, 0.85, uThemeMode);
+  // Light mode corona: slightly stronger so haze wraps the pearl sphere
+  alpha *= mix(1.25, 1.35, uThemeMode);
   alpha *= smoothstep(2.6, 0.4, dist);
+  alpha = clamp(alpha, 0.0, 1.0);
 
-  gl_FragColor = vec4(col * alpha, alpha);
+  if (uThemeMode > 0.5) {
+    gl_FragColor = vec4(col, alpha);
+  } else {
+    gl_FragColor = vec4(col * alpha, alpha);
+  }
 }
 `;

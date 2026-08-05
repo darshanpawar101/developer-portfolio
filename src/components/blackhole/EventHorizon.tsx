@@ -14,7 +14,7 @@ import {
 } from "./shaders";
 import { disposeObject3D } from "./dispose";
 
-/** Stationary event-horizon sphere with luminous limb (esp. dark mode) */
+/** Stationary event-horizon sphere — black core (dark) / pearl core (light) with luminous limb */
 export function EventHorizon({ config }: { config: BlackHoleConfig }) {
   const groupRef = useRef<THREE.Group>(null);
 
@@ -65,6 +65,7 @@ export function EventHorizon({ config }: { config: BlackHoleConfig }) {
 /** Thin photon-sphere ring — aligns with the disk, not a thick planetary ring */
 export function PhotonRing({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.ShaderMaterial>(null);
 
   const uniforms = useMemo(
     () => ({
@@ -83,6 +84,13 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
     uniforms.uAnimationSpeed.value = config.animationSpeed;
   }, [config.themeMode, config.glowIntensity, config.animationSpeed, uniforms]);
 
+  useEffect(() => {
+    if (!materialRef.current) return;
+    materialRef.current.blending =
+      config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
+    materialRef.current.needsUpdate = true;
+  }, [config.themeMode]);
+
   useFrame((_, delta) => {
     uniforms.uTime.value += delta;
   });
@@ -98,12 +106,12 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
     <mesh ref={meshRef} rotation={[Math.PI / 2, 0, 0]}>
       <torusGeometry args={[config.photonRingRadius, config.photonRingWidth, 16, 160]} />
       <shaderMaterial
+        ref={materialRef}
         vertexShader={photonRingVertex}
         fragmentShader={photonRingFragment}
         uniforms={uniforms}
         transparent
         depthWrite={false}
-        blending={THREE.AdditiveBlending}
         toneMapped={false}
       />
     </mesh>
@@ -113,6 +121,7 @@ export function PhotonRing({ config }: { config: BlackHoleConfig }) {
 /** Soft corona / Einstein-ring haze around the horizon */
 export function LensingShell({ config }: { config: BlackHoleConfig }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.ShaderMaterial>(null);
 
   const uniforms = useMemo(
     () => ({
@@ -137,6 +146,13 @@ export function LensingShell({ config }: { config: BlackHoleConfig }) {
     uniforms.uAnimationSpeed.value = config.animationSpeed;
   }, [config, uniforms]);
 
+  useEffect(() => {
+    if (!materialRef.current) return;
+    materialRef.current.blending =
+      config.themeMode > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
+    materialRef.current.needsUpdate = true;
+  }, [config.themeMode]);
+
   useFrame((_, delta) => {
     uniforms.uTime.value += delta;
   });
@@ -154,12 +170,12 @@ export function LensingShell({ config }: { config: BlackHoleConfig }) {
     <mesh ref={meshRef} scale={[1.05, 0.72, 1.05]}>
       <sphereGeometry args={[shellRadius, 48, 48]} />
       <shaderMaterial
+        ref={materialRef}
         vertexShader={lensingVertex}
         fragmentShader={lensingFragment}
         uniforms={uniforms}
         transparent
         depthWrite={false}
-        blending={THREE.AdditiveBlending}
         side={THREE.DoubleSide}
         toneMapped={false}
       />
