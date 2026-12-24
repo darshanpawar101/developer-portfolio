@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
+  introSpinRate,
   resolveFraming,
   scrollFade,
   shadowFade,
@@ -30,21 +31,9 @@ function easeOutQuint(t: number): number {
   return 1 - Math.pow(1 - t, 5);
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
 /** Exponential smoothing factor that behaves the same at any frame rate */
 function damp(rate: number, dt: number): number {
   return 1 - Math.exp(-rate * dt);
-}
-
-/** Intro spin: a reverse whip that settles into forward Keplerian rotation */
-function introSpinRate(intro: number): number {
-  const reverse = (1 - smoothstep(0.48, 0.82, intro)) * (2.9 + (1.6 - 2.9) * intro);
-  const forward = smoothstep(0.52, 0.95, intro);
-  return forward - reverse;
 }
 
 type ScrollState = { pageProgress: number; heroProgress: number };
@@ -130,7 +119,7 @@ export function BlackHoleScene({
     camera.lookAt(0, 0, 0);
     camera.rotateZ(roll);
 
-    // Truck the camera in its view plane so the hole sits beside the hero copy.
+    // Truck the camera in its view plane to apply the responsive framing offset.
     // Positive offsetX moves the hole right; positive offsetY moves it up.
     const aspect = size.width / Math.max(size.height, 1);
     const halfH = Math.tan(THREE.MathUtils.degToRad(config.fieldOfView) / 2) * distance;
@@ -156,6 +145,7 @@ export function BlackHoleScene({
       shared.uSpinDir.value = 1;
     } else {
       shared.uIntro.value = 0;
+      shared.uSpinDir.value = introSpinRate(0);
     }
     if (reducedMotion) {
       shared.uTime.value = STILL_TIME;
@@ -229,7 +219,7 @@ export function BlackHoleScene({
     scrollSpin.current += (targetSpin - scrollSpin.current) * damp(6, dt);
     const spinRate = introSpinRate(shared.uIntro.value);
     shared.uSpinTime.value += dt * config.animationSpeed * scrollSpin.current * spinRate;
-    shared.uSpinDir.value = Math.max(-1, Math.min(1, spinRate));
+    shared.uSpinDir.value = spinRate;
 
     shared.uFade.value +=
       (targetFade(scroll.current.heroProgress) - shared.uFade.value) * damp(4, dt);

@@ -59,7 +59,7 @@ export function BloomPipeline({
         tDiffuse: { value: null },
         uTexel: { value: new THREE.Vector2() },
         uExposure: { value: config.exposure },
-        uThreshold: { value: 1.1 },
+        uThreshold: { value: 1.3 },
         uKnee: { value: 0.6 },
       },
       depthTest: false,

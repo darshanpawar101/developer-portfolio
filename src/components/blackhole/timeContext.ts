@@ -15,7 +15,7 @@ export type SceneUniforms = {
   uSpinTime: SharedUniform;
   /** 0 → 1 first-load intro progress (1 when reduced motion) */
   uIntro: SharedUniform;
-  /** Current orbital direction, -1…1 (drives Doppler beaming) */
+  /** Forward orbital rate, 0…1: eases up during the intro (scales Doppler beaming) */
   uSpinDir: SharedUniform;
   /** Overall visibility — dims below the hero and behind mobile copy */
   uFade: SharedUniform;

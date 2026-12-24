@@ -7,7 +7,49 @@
  *
  * Dust: GPU point sprites whose apparent position is bent with the
  * point-lens equation, so particles behind the hole slide around it.
+ *
+ * This is a real-time approximation, not full GR radiative transfer: rays are
+ * integrated with a fixed step budget, the disk is a thin slab with a
+ * Novikov-Thorne-like temperature profile, and temperature maps to colour
+ * through an artistic warm palette rather than a true blackbody spectrum.
  */
+
+import { SCHWARZSCHILD } from "./config";
+
+const glslFloat = (x: number) => x.toFixed(6);
+
+/** Shared Schwarzschild model (rs = 1) and thin-disk physics */
+const GLSL_PHYSICS = /* glsl */ `
+#define BH_MASS ${glslFloat(SCHWARZSCHILD.mass)}
+#define R_HORIZON ${glslFloat(SCHWARZSCHILD.horizonRadius)}
+#define R_PHOTON ${glslFloat(SCHWARZSCHILD.photonSphereRadius)}
+#define R_ISCO ${glslFloat(SCHWARZSCHILD.iscoRadius)}
+#define B_CRIT ${glslFloat(SCHWARZSCHILD.criticalImpact)}
+
+/* Novikov-Thorne-like effective temperature, normalised to 1 at its peak.
+   T ∝ r^-3/4 (1 - √(r_in / r))^1/4 peaks at r = 49/36 r_in, where the edge
+   term equals 1/7. The zero-torque inner edge makes T fall to 0 at r_in. */
+float diskTemperature(float r, float rIn) {
+  float rPeak = rIn * 49.0 / 36.0;
+  float edge = max(1.0 - sqrt(rIn / r), 0.0);
+  return pow(r / rPeak, -0.75) * pow(7.0 * edge, 0.25);
+}
+
+/* Circular-orbit speed measured by a local static observer: v = √(M / (r - 2M)).
+   Equals c/2 at the ISCO; gas inside the ISCO is not part of the emitting disk. */
+float orbitalBeta(float r) {
+  return sqrt(BH_MASS / (max(r, R_ISCO) - 2.0 * BH_MASS));
+}
+
+/* Observed / emitted frequency for disk gas seen by a distant observer:
+   special-relativistic Doppler factor times the static gravitational redshift.
+   cosTheta is between the gas velocity and the photon's direction of travel. */
+float redshiftFactor(float r, float beta, float cosTheta) {
+  float gamma = inversesqrt(max(1.0 - beta * beta, 1e-4));
+  float doppler = 1.0 / (gamma * (1.0 - beta * cosTheta));
+  return doppler * sqrt(max(1.0 - 2.0 * BH_MASS / r, 0.0));
+}
+`;
 
 /** 3D simplex noise (Ashima / Stefan Gustavson) */
 export const GLSL_NOISE = /* glsl */ `
@@ -73,13 +115,18 @@ float snoise(vec3 v) {
 }
 `;
 
-/** Radial temperature palette: white-hot ISCO → gold → deep orange, cooling to violet only at the faint rim */
+/**
+ * Artistic temperature → colour map, keyed on observed temperature relative to
+ * the disk's peak (1.0). Hot gas reads warm-white, cooling through gold and
+ * amber to deep reddish-orange.
+ */
 const GLSL_PALETTE = /* glsl */ `
-vec3 diskPalette(float t) {
-  vec3 c = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 0.8, 0.5), smoothstep(0.0, 0.14, t));
-  c = mix(c, vec3(1.0, 0.56, 0.2), smoothstep(0.12, 0.45, t));
-  c = mix(c, vec3(0.86, 0.3, 0.12), smoothstep(0.42, 0.78, t));
-  c = mix(c, vec3(0.5, 0.32, 0.78), smoothstep(0.8, 1.0, t));
+vec3 temperatureColor(float t) {
+  vec3 c = vec3(0.5, 0.12, 0.04);
+  c = mix(c, vec3(0.9, 0.34, 0.09), smoothstep(0.3, 0.55, t));
+  c = mix(c, vec3(1.0, 0.55, 0.18), smoothstep(0.55, 0.78, t));
+  c = mix(c, vec3(1.0, 0.76, 0.42), smoothstep(0.76, 0.98, t));
+  c = mix(c, vec3(1.0, 0.93, 0.8), smoothstep(0.98, 1.35, t));
   return c;
 }
 `;
@@ -138,10 +185,20 @@ uniform vec3 uCamPos;
 
 varying vec3 vDir;
 
-// Critical impact parameter: rays with b < 3√3/2 rs fall into the hole
-#define SHADOW_B 2.598
 #define FLOW_PERIOD 9.0
+// Disk half-thickness over radius; sets the slab's vertical corrugation
+#define DISK_ASPECT 0.018
+// Vertical optical depth scale of the densest plasma
+#define DISK_TAU 0.6
+// Artistic emission scale: maps normalised flux into the HDR range
+#define DISK_EMISSION 3.2
+// Residual photon-ring light for orbits the step budget cannot resolve
+#define PHOTON_RING_GAIN 0.85
+// Outer ringlets: optical depth scale and artistic emission scale
+#define RING_TAU 0.012
+#define RING_EMISSION 2.5
 
+${GLSL_PHYSICS}
 ${GLSL_NOISE}
 ${GLSL_PALETTE}
 ${GLSL_TONEMAP}
@@ -185,34 +242,70 @@ vec3 bendToward(vec3 pos, vec3 dir, float amount) {
   return normalize(dir - (c / l) * amount);
 }
 
-/* Filament field in polar disk coordinates.
-   log(r) keeps structure scale-invariant; the time term slides it inward. */
-float filament(float a, float r) {
-  // Wind the sample angle with radius so structure follows logarithmic spirals
+/* Plasma field in polar disk coordinates: x = density structure, y = thermal hotspots.
+   log(r) keeps structure scale-invariant, the spiral winding follows the shear,
+   and a slow domain warp keeps filaments organic instead of tiled. */
+vec2 plasma(float a, float r) {
   float spiral = a + 1.55 * log(max(r, 1.0));
   vec2 cs = vec2(cos(spiral), sin(spiral));
   float lr = log(r);
   float inflow = uTime * 0.04;
-  float broad = fbm(vec3(cs * 2.6, lr * 1.15 + inflow));
-  float fine = snoise(vec3(cos(a) * 5.2, sin(a) * 5.2, lr * 2.4 + inflow * 2.5));
-  return broad * 0.72 + fine * 0.28;
+
+  vec3 wp = vec3(cs * 1.3, lr * 0.8 + inflow * 0.5 + uTime * 0.012);
+  vec2 warp = vec2(snoise(wp), snoise(wp + vec3(5.2, 1.3, 2.8)));
+
+  float broad = fbm(vec3(cs * 2.6 + warp * 0.35, lr * 1.15 + inflow + warp.x * 0.25));
+  float fine = snoise(vec3(vec2(cos(a), sin(a)) * 5.2 + warp * 0.4, lr * 2.4 + inflow * 2.5));
+  float hot = snoise(vec3(cs * 1.4 + warp * 0.6, lr * 0.9 + uTime * 0.02 + 7.0));
+  return vec2(broad * 0.72 + fine * 0.28, smoothstep(0.25, 0.85, hot));
 }
 
-float orbitalRing(float r, float phi, float radius, float width, float speed, float seed) {
+/* Thin-disk surface height: a slow, low-amplitude corrugation (h ≪ r) */
+float diskHeight(float r, float phi) {
+  vec2 cs = vec2(cos(phi), sin(phi));
+  return DISK_ASPECT * r * snoise(vec3(cs * 1.7, log(r) * 1.3 + uTime * 0.015));
+}
+
+/* Optical depth of one faint dusty ringlet beyond the disk. Each ring orbits
+   at the Keplerian pattern speed of its radius, in the disk's direction. */
+float ringDensity(float r, float phi, float radius, float width, float seed) {
   float band = exp(-pow((r - radius) / width, 2.0));
   if (band < 0.002) return 0.0;
-  float a = phi - speed * uSpinTime;
-  float clumps = snoise(vec3(cos(a) * 2.2, sin(a) * 2.2, seed));
+  float a = phi - uOrbit * pow(radius, -1.5) * uSpinTime;
+  vec2 cs = vec2(cos(a), sin(a));
+  float clumps = snoise(vec3(cs * 2.2, seed)) * 0.7 + snoise(vec3(cs * 6.5, seed + 4.0)) * 0.3;
   return band * (0.35 + 0.65 * smoothstep(-0.4, 0.7, clumps));
 }
 
-/* Emission (rgb) and opacity (a) where a ray crosses the disk plane */
+/* Outer violet, blue and cyan ringlets, lensed, beamed and slab-shaded like the disk */
+vec4 sampleRings(float r, float phi, float g, float slab) {
+  float t1 = ringDensity(r, phi, uDiskOuter * 1.1, 0.12, 3.0) * slab * RING_TAU;
+  float t2 = ringDensity(r, phi, uDiskOuter * 1.33, 0.22, 11.0) * slab * RING_TAU * 0.56;
+  float t3 = ringDensity(r, phi, uDiskOuter * 1.55, 0.4, 19.0) * slab * RING_TAU * 0.31;
+  vec3 c = vec3(1.0) - exp(-vec3(t1, t2, t3));
+  vec3 col = vec3(0.66, 0.44, 1.0) * c.x + vec3(0.3, 0.5, 1.0) * c.y + vec3(0.36, 0.82, 0.95) * c.z;
+  float fade = smoothstep(0.6, 1.0, uIntro);
+  float alpha = 1.0 - (1.0 - c.x) * (1.0 - c.y) * (1.0 - c.z);
+  return vec4(col * RING_EMISSION * g * g * g * fade, alpha * fade);
+}
+
+/* Emission (rgb) and opacity (a) where a ray passes through the disk slab
+   or the outer ringlets. rayDir is the backward-traced ray, so photons
+   travel along -rayDir. */
 vec4 sampleDisk(vec3 p, vec3 rayDir) {
   float r = length(p.xz);
-  if (r < uDiskInner * 0.85 || r > uRingOuter) return vec4(0.0);
+  if (r < uDiskInner || r > uRingOuter) return vec4(0.0);
 
   float phi = atan(p.z, p.x);
-  float rn = clamp((r - uDiskInner) / (uDiskOuter - uDiskInner), 0.0, 1.0);
+  vec3 tangent = vec3(-p.z, 0.0, p.x) / r;
+  float beta = orbitalBeta(r) * uSpinDir;
+  float g = redshiftFactor(r, beta, dot(tangent, -rayDir));
+  // Grazing rays cross more material, so τ grows as 1/|cos i|
+  float slab = 1.0 / max(abs(rayDir.y), 0.08);
+
+  if (r > uDiskOuter) return sampleRings(r, phi, g, slab);
+
+  float rn = (r - uDiskInner) / (uDiskOuter - uDiskInner);
 
   // Keplerian shear with two cross-faded flow phases, so the texture never winds up
   float omega = uOrbit * pow(r, -1.5);
@@ -220,54 +313,31 @@ vec4 sampleDisk(vec3 p, vec3 rayDir) {
   float f1 = fract(s);
   float f2 = fract(s + 0.5);
   float w = 1.0 - abs(2.0 * f1 - 1.0);
-  float n1 = filament(phi - omega * f1 * FLOW_PERIOD, r);
-  float n2 = filament(phi - omega * f2 * FLOW_PERIOD + 2.1, r);
-  float n = (n1 * w + n2 * (1.0 - w)) / sqrt(w * w + (1.0 - w) * (1.0 - w));
+  vec2 n1 = plasma(phi - omega * f1 * FLOW_PERIOD, r);
+  vec2 n2 = plasma(phi - omega * f2 * FLOW_PERIOD + 2.1, r);
+  vec2 n = (n1 * w + n2 * (1.0 - w)) / sqrt(w * w + (1.0 - w) * (1.0 - w));
 
-  float innerEdge = smoothstep(uDiskInner * 0.88, uDiskInner * 1.2, r);
   float outerEdge = 1.0 - smoothstep(uDiskOuter * 0.5, uDiskOuter, r);
-  float profile = innerEdge * outerEdge * pow(uDiskInner / r, 1.3);
+  float fil = smoothstep(-0.18, 0.62, n.x);
+  float lanes = smoothstep(-0.9, -0.08, n.x);
+  float density = outerEdge * pow(uDiskInner / r, 0.6) * (0.24 + 1.7 * fil * fil * fil) * lanes;
 
-  float fil = smoothstep(-0.18, 0.62, n);
-  float lanes = smoothstep(-0.9, -0.08, n);
-  float density = profile * (0.24 + 1.7 * fil * fil * fil) * lanes;
+  // Local dissipation: dense filaments and hotspots run hotter than the mean profile
+  float heat = (0.7 + 0.6 * fil) * (1.0 + 0.8 * clamp(n.y, 0.0, 1.0));
+  float tEmit = diskTemperature(r, uDiskInner) * pow(heat, 0.25);
 
-  // Slow, irregular energy: an outward ripple that comes and goes, plus flicker
-  float envelope = smoothstep(0.2, 1.0, 0.5 + 0.5 * sin(uTime * 0.11 + 1.3));
-  float ripple = pow(0.5 + 0.5 * sin(log(r) * 3.2 - uTime * 0.55), 8.0) * envelope * 0.28;
-  float flicker = 1.0 + 0.06 * sin(uTime * 0.43) * sin(uTime * 0.29 + 2.0);
+  // Observed colour temperature shifts with g; I_ν/ν³ invariance boosts intensity by g³
+  vec3 col = temperatureColor(g * tEmit);
+  float tE2 = tEmit * tEmit;
+  float source = tE2 * tE2 * g * g * g * DISK_EMISSION;
 
-  // Relativistic beaming: the approaching side is brighter and whiter
-  vec3 tangent = vec3(-p.z, 0.0, p.x) / r;
-  float beta = 0.5 * sqrt(uDiskInner / r) * uSpinDir;
-  float cosT = dot(tangent, -rayDir);
-  float doppler = sqrt(1.0 - beta * beta) / (1.0 - beta * cosT);
-  float beam = clamp(pow(doppler, 3.4), 0.2, 4.2);
-  float gravRedshift = sqrt(max(1.0 - 1.0 / r, 0.0));
-
-  vec3 col = diskPalette(rn);
-  col = mix(col, col * vec3(0.66, 0.7, 1.25), (1.0 - smoothstep(0.6, 1.0, doppler)) * 0.6);
-  col = mix(col, vec3(1.0, 0.95, 0.86), smoothstep(1.05, 1.7, doppler) * 0.55);
+  // Slab radiative transfer through the plasma
+  float coverage = 1.0 - exp(-DISK_TAU * density * slab);
 
   // Intro: the disk ignites at the ISCO and unrolls outward
   float reveal = 1.0 - smoothstep(uIntro * 1.35 - 0.3, uIntro * 1.35, rn);
 
-  float intensity = density * (1.0 + ripple) * flicker * beam * gravRedshift * reveal;
-  vec3 emit = col * intensity * 3.4;
-  float alpha = clamp(density * 1.6, 0.0, 0.9) * reveal;
-
-  // Faint outer orbital rings — each with its own speed, width and direction
-  float ringFade = smoothstep(0.6, 1.0, uIntro);
-  float r1 = orbitalRing(r, phi, uDiskOuter * 1.1, 0.12, 0.05, 3.0);
-  float r2 = orbitalRing(r, phi, uDiskOuter * 1.33, 0.22, -0.03, 11.0);
-  float r3 = orbitalRing(r, phi, uDiskOuter * 1.55, 0.4, 0.018, 19.0);
-  vec3 rings = vec3(0.66, 0.44, 1.0) * r1 * 0.2
-             + vec3(0.3, 0.5, 1.0) * r2 * 0.12
-             + vec3(0.36, 0.82, 0.95) * r3 * 0.07;
-  emit += rings * ringFade * beam;
-  alpha += (r1 * 0.08 + r2 * 0.045 + r3 * 0.025) * ringFade;
-
-  return vec4(emit, clamp(alpha, 0.0, 0.92));
+  return vec4(col * source * coverage * reveal, min(coverage, 0.94) * reveal);
 }
 
 vec3 starField(vec3 d) {
@@ -313,7 +383,7 @@ void main() {
   float bImpact = length(cross(ro, rd));
   float pw = uPixelAngle * camR;
   float shadow = dot(ro, rd) < 0.0
-    ? 1.0 - smoothstep(SHADOW_B - pw, SHADOW_B + pw, bImpact)
+    ? 1.0 - smoothstep(B_CRIT - pw, B_CRIT + pw, bImpact)
     : 0.0;
 
   vec3 emit = vec3(0.0);
@@ -347,50 +417,61 @@ void main() {
       vec3 accN = -1.5 * h2 * pn / pow(rn, 5.0);
       v += 0.5 * (acc + accN) * dt;
 
+      // Every midplane crossing is sampled, so the far side lensed over the
+      // shadow and higher-order images near the photon sphere all contribute
       if (p.y * pn.y < 0.0) {
+        vec3 dir = normalize(v);
         vec3 hit = mix(p, pn, p.y / (p.y - pn.y));
-        vec4 disk = sampleDisk(hit, normalize(v));
-        emit += (1.0 - alpha) * disk.rgb;
-        alpha += (1.0 - alpha) * disk.a;
+        float rh = length(hit.xz);
+        if (rh > uDiskInner && rh < uRingOuter) {
+          // Move to the corrugated surface y = h along the ray (regularised 1/dir.y)
+          float h = diskHeight(rh, atan(hit.z, hit.x));
+          hit += dir * clamp(h * dir.y / (dir.y * dir.y + 1e-3), -1.2, 1.2);
+          vec4 disk = sampleDisk(hit, dir);
+          emit += (1.0 - alpha) * disk.rgb;
+          alpha += (1.0 - alpha) * disk.a;
+        }
       }
 
-      // Volumetric haze hugging the disk, plus a faint corona near the photon sphere
+      // Faint warm haze hugging the disk
       float rxz = length(pn.xz);
       float thick = 0.22 + 0.07 * rxz;
       float hazeDensity = exp(-(pn.y * pn.y) / (thick * thick))
         * smoothstep(uDiskInner * 0.8, uDiskInner * 1.6, rxz)
         * pow(uDiskInner / max(rxz, uDiskInner), 1.6);
-      float corona = exp(-(rn - 1.5) * 1.1);
-      vec3 hazeCol = mix(vec3(1.0, 0.62, 0.32), vec3(0.5, 0.36, 0.86), smoothstep(4.0, 11.0, rxz));
-      haze += (1.0 - alpha) * dt * (hazeCol * hazeDensity * 0.04 + vec3(1.0, 0.82, 0.6) * corona * 0.022);
+      vec3 hazeCol = temperatureColor(diskTemperature(max(rxz, uDiskInner * 1.2), uDiskInner));
+      haze += (1.0 - alpha) * dt * hazeCol * hazeDensity * 0.04;
 
       p = pn;
       if (rn < minR) { minR = rn; minP = pn; }
-      if (rn < 1.02) { open = false; break; }
+      if (rn < R_HORIZON * 1.02) { open = false; break; }
       if (rn > uBound && dot(pn, v) > 0.0) break;
       if (alpha > 0.98) { open = false; break; }
     }
 
     // Out of steps while still orbiting close in: treat as captured
-    if (length(p) < 3.0) open = false;
+    if (length(p) < 2.0 * R_PHOTON) open = false;
     vec3 vd = normalize(v);
     outDir = bendToward(p, vd, weakDeflection(p, vd));
   } else {
     outDir = bendToward(ro, rd, weakDeflection(ro, rd));
   }
 
-  // Photon ring: rays that skim the photon sphere before escaping
+  // Photon ring: the resolved higher-order disk images come from the crossings
+  // above; this thin residual stands in for the n ≥ 3 images that pile up
+  // against the unstable photon orbit beyond the step budget.
   vec3 ring = vec3(0.0);
-  if (open && minR < 4.0) {
-    float x = max(minR - 1.5, 0.0);
-    float glow = exp(-x * 22.0) * 1.5 + exp(-x * 4.0) * 0.14;
+  if (open && minR < 2.0 * R_PHOTON) {
+    float x = max(minR - R_PHOTON, 0.0);
+    float glow = exp(-x * 30.0);
     vec3 tangent = normalize(vec3(-minP.z, 0.0, minP.x) + 1e-5);
     float side = dot(tangent, -rd) * uSpinDir;
-    vec3 ringCol = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.97, 0.9), 0.5 + 0.5 * side);
-    ring = ringCol * glow * (1.0 + 0.4 * side) * (1.0 - alpha * 0.7);
+    vec3 ringCol = temperatureColor(1.0 + 0.25 * side);
+    ring = ringCol * glow * (1.0 + 0.4 * side) * (1.0 - alpha * 0.7) * PHOTON_RING_GAIN;
   }
 
-  vec3 light = emit + (haze * (1.0 - shadow * 0.9) + ring) * uGlow * introGlow;
+  // Captured rays carry nothing but foreground disk light: the shadow stays black
+  vec3 light = emit + (haze * (1.0 - shadow) + ring) * uGlow * introGlow;
 
   if (uThemeMode < 0.5) {
     if (open) {
@@ -530,8 +611,8 @@ float hash12(vec2 p) {
 
 void main() {
   vec4 scene = texture2D(tScene, vUv);
-  // Keep the event horizon dark; the disk crossing in front still carries its own light
-  vec3 bloom = texture2D(tBloom, vUv).rgb * (1.0 - 0.9 * scene.a);
+  // No bloom inside the shadow; the disk crossing in front still carries its own light
+  vec3 bloom = texture2D(tBloom, vUv).rgb * (1.0 - scene.a);
   vec3 hdr = scene.rgb * uExposure + bloom * uStrength;
   vec3 tm = filmicTonemap(hdr);
   tm = max(tm + (hash12(gl_FragCoord.xy) - 0.5) / 255.0, 0.0);
@@ -576,6 +657,7 @@ varying float vAlpha;
 varying vec2 vStreakDir;
 varying float vStretch;
 
+${GLSL_PHYSICS}
 ${GLSL_PALETTE}
 
 vec3 orbitPosition(float r, float ang, float incl, float node) {
@@ -602,7 +684,7 @@ vec3 lensView(vec3 P, vec3 H, out float hidden) {
   vec3 perp = nP - nH * cosT;
   float pl = length(perp);
   perp = pl > 1e-5 ? perp / pl : normalize(cross(nH, vec3(0.0, 1.0, 0.0)));
-  float shadowAngle = 2.6 / dh;
+  float shadowAngle = B_CRIT / dh;
   float behind = smoothstep(0.0, 1.0, dp - dh);
   hidden = behind * (1.0 - smoothstep(shadowAngle * 0.95, shadowAngle * 1.25, thetaL));
   return (nH * cos(thetaL) + perp * sin(thetaL)) * dp;
@@ -673,8 +755,9 @@ void main() {
   vAlpha = aBrightness * lifeFade * plunge * nearFade * farFade * reveal * introFade
          * (1.0 - hidden) * mix(1.0, 0.45, halo) * mix(uFade, 1.0, uHdr);
 
-  vec3 col = diskPalette(rn);
-  col = mix(col, vec3(0.42, 0.56, 1.0), halo * 0.55);
+  // Disk dust takes the local disk temperature; the outer dust beyond the disk stays warm
+  vec3 col = temperatureColor(diskTemperature(max(r, uDiskInner * 1.2), uDiskInner));
+  col = mix(col, vec3(0.42, 0.56, 1.0), halo * 0.3);
   // Light theme: deep ink grains instead of glowing motes
   vColor = mix(col, col * 0.55, uThemeMode);
 }

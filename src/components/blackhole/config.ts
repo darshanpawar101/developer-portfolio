@@ -5,19 +5,37 @@
  * the photon sphere 1.5 and the innermost stable orbit (ISCO) 3.
  */
 
+/**
+ * Schwarzschild geometry in scene units, where rs = 2GM/c² = 1 and so GM/c² = 0.5.
+ * The shaders read these values, so capture, shadow size, lensing, orbital
+ * speed, redshift and the photon ring all come from the same model.
+ */
+export const SCHWARZSCHILD = {
+  /** GM/c² */
+  mass: 0.5,
+  /** Event horizon, 2M */
+  horizonRadius: 1,
+  /** Unstable circular photon orbit, 3M */
+  photonSphereRadius: 1.5,
+  /** Innermost stable circular orbit, 6M */
+  iscoRadius: 3,
+  /** Rays with a smaller impact parameter are captured: 3√3 M */
+  criticalImpact: (3 * Math.sqrt(3)) / 2,
+} as const;
+
 export type BlackHoleConfig = {
   /** Inner edge of the accretion disk (ISCO) */
   diskInnerRadius: number;
   diskOuterRadius: number;
-  /** Faint orbital rings extend out to this radius */
+  /** Faint outer ringlets and disk dust extend out to this radius */
   ringOuterRadius: number;
   /** Rays are integrated only inside this sphere; outside, weak-field deflection is analytic */
   boundRadius: number;
 
-  /** Keplerian angular speed constant: ω = orbitalSpeed · r^-1.5 */
+  /** Animation time scale for the Keplerian pattern speed: ω = orbitalSpeed · r^-1.5 */
   orbitalSpeed: number;
   animationSpeed: number;
-  /** Seconds for the first-load reverse-to-forward spiral intro (0 = skip) */
+  /** Seconds for the first-load clockwise spin-up and disk reveal (0 = skip) */
   introDuration: number;
   glowIntensity: number;
   exposure: number;
@@ -42,7 +60,7 @@ export type BlackHoleConfig = {
 };
 
 export const DEFAULT_BLACK_HOLE_CONFIG: BlackHoleConfig = {
-  diskInnerRadius: 3.0,
+  diskInnerRadius: SCHWARZSCHILD.iscoRadius,
   diskOuterRadius: 12.0,
   ringOuterRadius: 19.5,
   boundRadius: 21.0,
@@ -166,9 +184,10 @@ export type Framing = {
 };
 
 /**
- * Desktop: the hero copy is left-aligned, so the hole sits in the empty right half.
- * Tablet / mobile: the copy is centred and fills the viewport, so the hole is
- * smaller, lifted toward the top and dimmed behind the text.
+ * The hole is horizontally centred at every width.
+ * Desktop: full size in the middle of the hero.
+ * Compact desktop, tablet and mobile: the copy fills more of the viewport, so the
+ * hole is smaller, lifted toward the top and dimmed behind the text.
  */
 export function resolveFraming(width: number, height: number): Framing {
   const aspect = width / Math.max(height, 1);
@@ -176,11 +195,11 @@ export function resolveFraming(width: number, height: number): Framing {
   const portraitPullBack = aspect < 1 ? (1 - aspect) * 0.9 : 0;
 
   if (width >= 1280) {
-    return { offsetX: 0.36, offsetY: 0.0, distanceScale: 1.0, baseFade: 1.0 };
+    return { offsetX: 0.0, offsetY: 0.0, distanceScale: 1.0, baseFade: 1.0 };
   }
   // Compact desktop: the heading still spans most of the width, so lift and shrink the hole
   if (width >= 1024) {
-    return { offsetX: 0.42, offsetY: 0.34, distanceScale: 1.62, baseFade: 0.7 };
+    return { offsetX: 0.0, offsetY: 0.34, distanceScale: 1.62, baseFade: 0.7 };
   }
   if (width >= 640) {
     return {
@@ -201,6 +220,16 @@ export function resolveFraming(width: number, height: number): Framing {
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
+}
+
+/**
+ * Orbital rate multiplier during the first-load intro: eases from rest up to
+ * full forward (clockwise) speed and never reverses.
+ *
+ * @param intro eased intro progress, 0…1
+ */
+export function introSpinRate(intro: number): number {
+  return smoothstep(0, 1, intro);
 }
 
 /**

@@ -3,12 +3,39 @@ import { describe, it } from "node:test";
 import {
   DEFAULT_BLACK_HOLE_CONFIG,
   QUALITY_PRESETS,
+  SCHWARZSCHILD,
+  introSpinRate,
   resolveConfig,
   resolveFraming,
   resolveQualityTier,
   scrollFade,
   shadowFade,
 } from "./config.ts";
+
+describe("SCHWARZSCHILD", () => {
+  const { mass, horizonRadius, photonSphereRadius, iscoRadius, criticalImpact } = SCHWARZSCHILD;
+
+  it("uses rs = 2GM/c² = 1 as the unit of length", () => {
+    assert.equal(2 * mass, 1);
+    assert.equal(horizonRadius, 2 * mass);
+  });
+
+  it("places the photon sphere at 3M and the ISCO at 6M", () => {
+    assert.equal(photonSphereRadius, 3 * mass);
+    assert.equal(iscoRadius, 6 * mass);
+  });
+
+  it("sizes the shadow from the critical impact parameter 3√3 M, not the horizon", () => {
+    assert.ok(Math.abs(criticalImpact - 3 * Math.sqrt(3) * mass) < 1e-12);
+    assert.ok(criticalImpact > photonSphereRadius);
+    assert.ok(photonSphereRadius > horizonRadius);
+  });
+
+  it("starts the default accretion disk at the ISCO", () => {
+    assert.equal(DEFAULT_BLACK_HOLE_CONFIG.diskInnerRadius, iscoRadius);
+    assert.ok(DEFAULT_BLACK_HOLE_CONFIG.diskOuterRadius > iscoRadius);
+  });
+});
 
 describe("resolveConfig", () => {
   it("returns the defaults when no override is given", () => {
@@ -59,6 +86,26 @@ describe("resolveQualityTier", () => {
   });
 });
 
+describe("introSpinRate", () => {
+  const samples = Array.from({ length: 101 }, (_, i) => introSpinRate(i / 100));
+
+  it("starts at rest and ends at full forward speed", () => {
+    assert.equal(introSpinRate(0), 0);
+    assert.equal(introSpinRate(1), 1);
+  });
+
+  it("never reverses: the reveal is clockwise only", () => {
+    for (const rate of samples) assert.ok(rate >= 0);
+  });
+
+  it("speeds up monotonically without jumps", () => {
+    for (let i = 1; i < samples.length; i++) {
+      assert.ok(samples[i] >= samples[i - 1]);
+      assert.ok(samples[i] - samples[i - 1] < 0.02);
+    }
+  });
+});
+
 describe("scrollFade", () => {
   it("keeps the full base fade while the hero is in view", () => {
     assert.equal(scrollFade(1, 0), 1);
@@ -99,16 +146,22 @@ describe("shadowFade", () => {
 });
 
 describe("resolveFraming", () => {
-  it("places the hole to the right of the hero copy on desktop", () => {
+  it("centres the hole at full size on desktop", () => {
     const framing = resolveFraming(1440, 900);
-    assert.ok(framing.offsetX > 0.2);
+    assert.equal(framing.offsetX, 0);
+    assert.equal(framing.offsetY, 0);
     assert.equal(framing.baseFade, 1);
     assert.equal(framing.distanceScale, 1);
   });
 
+  it("keeps the hole horizontally centred at every width", () => {
+    for (const [w, h] of [[1920, 1080], [1280, 800], [1024, 768], [768, 1024], [390, 844]]) {
+      assert.equal(resolveFraming(w, h).offsetX, 0);
+    }
+  });
+
   it("shrinks and dims the hole on compact desktop widths", () => {
     const framing = resolveFraming(1024, 768);
-    assert.ok(framing.offsetX > 0);
     assert.ok(framing.distanceScale > 1);
     assert.ok(framing.baseFade < 1);
   });
