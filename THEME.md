@@ -100,9 +100,9 @@ Uses `color-mix` on `--accent-glow` and `--accent-warm-glow` (see `.bg-radial-pa
 
 `.text-gradient-accent` — cool → warm → cool (accretion temperature curve).
 
-#### Particle galaxy (legacy Three.js)
+#### Black hole background
 
-Original 8-arm spiral structure. Black-hole V2 uses amber / magenta / cool disk colors in shaders.
+The page background is a ray-traced black hole (`ParticleBackgroundV2`). Light paths bend around a dark event horizon, so the accretion disk wraps over the shadow and forms a thin photon ring. Disk colour runs from a white-hot inner edge through gold and deep orange, cooling to violet only at the faint outer rim. In dark theme an HDR bloom pass (`BloomPipeline`) renders the scene to a half-float target, blurs the bright disk and photon ring and composites with a filmic tone map for a brighter, cinematic glow; light theme and GPUs without float render targets render directly, drawing the same light as saturated ink on the pale page. A separate GPU dust field adds lensed particles. Desktop framing places the hole to the right of the hero copy; smaller screens centre and dim it.
 
 ---
 
@@ -549,7 +549,8 @@ setTheme(isDark ? "light" : "dark");
 | `src/app/globals.css` | CSS variables, `@theme`, utility classes |
 | `src/app/layout.tsx` | Font loading, ThemeProvider, body classes |
 | `src/components/theme-provider.tsx` | next-themes wrapper |
-| `src/components/ParticleBackground.tsx` | Spiral galaxy particles, grid, radials |
+| `src/components/ParticleBackgroundV2.tsx` | Ray-traced black hole background, grid, radials |
+| `src/components/blackhole/` | Black hole shaders, dust, framing and quality tiers |
 | `src/components/layout/Navbar.tsx` | Theme toggle, glass header |
 | `src/components/sections/HeroSection.tsx` | Typography scale, status dot, surface card |
 | `components.json` | shadcn config (`new-york`, `neutral`, CSS variables) |

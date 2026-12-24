@@ -68,8 +68,7 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
         current.lerp(localHit, 0.08);
       }
     } else {
-      plane.normal.set(0, 1, 0);
-      plane.constant = 0;
+      // Dust lives in world space, so the disk plane stays the world XZ plane
       raycaster.setFromCamera(mouseNdc, camera);
       if (raycaster.ray.intersectPlane(plane, hit)) {
         current.lerp(hit, 0.08);

@@ -1,13 +1,21 @@
-export type { BlackHoleConfig, BlackHoleConfigInput } from "./config";
+export type {
+  BlackHoleConfig,
+  BlackHoleConfigInput,
+  QualityTier,
+  QualityPreset,
+  Framing,
+} from "./config";
 export {
   DEFAULT_BLACK_HOLE_CONFIG,
+  QUALITY_PRESETS,
   resolveConfig,
-  adaptiveParticleCount,
-  adaptivePixelRatio,
+  resolveQualityTier,
+  resolveFraming,
+  readDeviceProfile,
 } from "./config";
 export { BlackHoleScene } from "./BlackHoleScene";
-export { AccretionDisk } from "./AccretionDisk";
-export { EventHorizon, PhotonRing, LensingShell } from "./EventHorizon";
-export { generateAccretionDisk } from "./geometry";
+export { BlackHoleCore } from "./BlackHoleCore";
+export { DustField } from "./DustField";
+export { generateDust } from "./geometry";
 export { disposeObject3D, disposeMaterial } from "./dispose";
 export { useMouseOnPlane } from "./useMouseOnPlane";

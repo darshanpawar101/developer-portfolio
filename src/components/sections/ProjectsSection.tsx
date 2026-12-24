@@ -32,12 +32,12 @@ const projects: Project[] = [
     githubUrl: "https://github.com/darshanpawar",
   },
   {
-    title: "Espresso Mobile App",
-    description: "A premium mobile cross-platform application for ordering and managing coffee loyalty rewards.",
-    tags: ["React Native", "Firebase", "Stripe"],
-    metric: "4.9 App Store Rating",
-    image: "/coffeeapp.webp",
-    githubUrl: "https://github.com/darshanpawar",
+    title: "SplytRite",
+    description: "A smart group expense management platform that simplifies splitting and tracking shared expenses among friends, flatmates, and travel groups. It helps users manage shared costs, track contributions, and maintain transparent expense records.",
+    tags: ["Android", "iOS"],
+    metric: "Android & iOS",
+    image: "/splytrite.webp",
+    liveUrl: "https://splytrite.in/",
   },
 ]
 
@@ -83,14 +83,14 @@ export function ProjectsSection() {
                       {project.metric}
                     </span>
                     {(project.githubUrl || project.liveUrl) && (
-                      <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity translate-y-2 group-hover:translate-y-0 duration-300">
+                      <div className="flex gap-3 opacity-100 translate-y-0 transition-all duration-300 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:translate-y-2 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-y-0 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:translate-y-0">
                         {project.githubUrl && (
                           <a
                             href={project.githubUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`View ${project.title} source code on GitHub`}
-                            className="text-muted-foreground hover:text-foreground"
+                            className="text-muted-foreground hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
                           >
                             <Github className="w-5 h-5" />
                           </a>
@@ -100,8 +100,8 @@ export function ProjectsSection() {
                             href={project.liveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`View ${project.title} live project`}
-                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`Visit ${project.title} website`}
+                            className="text-muted-foreground hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
                           >
                             <ExternalLink className="w-5 h-5" />
                           </a>

@@ -2,28 +2,43 @@
 
 import { createContext, useContext } from "react";
 
-/** Shared animation clock — one useFrame writer for the whole scene */
-export type TimeUniform = { value: number };
-
-export const TimeContext = createContext<TimeUniform>({ value: 0 });
-
-/** 0 → 1 load intro (spiral birth). Snap to 1 for reduced motion. */
-export const IntroContext = createContext<TimeUniform>({ value: 1 });
+export type SharedUniform = { value: number };
 
 /**
- * Accumulated orbital time (scroll-aware rate).
- * Integrates so changing scroll speed never snaps particle angles.
+ * Per-frame values written once by BlackHoleScene and read directly by shaders,
+ * so animation never goes through React state.
  */
-export const SpinTimeContext = createContext<TimeUniform>({ value: 0 });
+export type SceneUniforms = {
+  /** Wall-clock animation time (seconds) */
+  uTime: SharedUniform;
+  /** Integrated orbital time — rate follows intro reversal and scroll depth */
+  uSpinTime: SharedUniform;
+  /** 0 → 1 first-load intro progress (1 when reduced motion) */
+  uIntro: SharedUniform;
+  /** Current orbital direction, -1…1 (drives Doppler beaming) */
+  uSpinDir: SharedUniform;
+  /** Overall visibility — dims below the hero and behind mobile copy */
+  uFade: SharedUniform;
+  /** Light-theme horizon opacity — 1 in the hero, eases down with scroll */
+  uShadowFade: SharedUniform;
+  /** 1 when the HDR bloom pipeline owns tone-mapping/fade, 0 for direct render */
+  uHdr: SharedUniform;
+};
 
-export function useBlackHoleTime() {
-  return useContext(TimeContext);
+export function createSceneUniforms(): SceneUniforms {
+  return {
+    uTime: { value: 0 },
+    uSpinTime: { value: 0 },
+    uIntro: { value: 0 },
+    uSpinDir: { value: 1 },
+    uFade: { value: 1 },
+    uShadowFade: { value: 1 },
+    uHdr: { value: 0 },
+  };
 }
 
-export function useBlackHoleIntro() {
-  return useContext(IntroContext);
-}
+export const SceneUniformsContext = createContext<SceneUniforms>(createSceneUniforms());
 
-export function useBlackHoleSpinTime() {
-  return useContext(SpinTimeContext);
+export function useSceneUniforms() {
+  return useContext(SceneUniformsContext);
 }
