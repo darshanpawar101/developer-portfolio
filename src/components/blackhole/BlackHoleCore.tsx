@@ -3,14 +3,17 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { FLOW_PERIODS, flowCrossfade, type BlackHoleConfig, type QualityPreset } from "./config";
+import { FLOW_PERIODS, flowCrossfadeInto, type BlackHoleConfig, type QualityPreset } from "./config";
 import { createFullscreenTriangle } from "./geometry";
 import { coreVertex, coreFragment } from "./shaders";
 import { disposeMaterial } from "./dispose";
 import { useSceneUniforms } from "./timeContext";
 
+const flowScratch: [number, number, number, number] = [0, 0.5, 0, 1];
+
 function writeFlow(out: THREE.Vector4, spinTime: number, period: number) {
-  out.fromArray(flowCrossfade(spinTime, period));
+  flowCrossfadeInto(flowScratch, spinTime, period);
+  out.set(flowScratch[0], flowScratch[1], flowScratch[2], flowScratch[3]);
 }
 
 /**
@@ -41,7 +44,13 @@ export function BlackHoleCore({
 
   const uniforms = useMemo(
     () => ({
-      ...shared,
+      uTime: shared.uTime,
+      uSpinTime: shared.uSpinTime,
+      uIntro: shared.uIntro,
+      uSpinDir: shared.uSpinDir,
+      uFade: shared.uFade,
+      uShadowFade: shared.uShadowFade,
+      uHdr: shared.uHdr,
       // Live references — three re-reads them at upload time each frame
       uInvProj: { value: camera.projectionMatrixInverse },
       uCamWorld: { value: camera.matrixWorld },

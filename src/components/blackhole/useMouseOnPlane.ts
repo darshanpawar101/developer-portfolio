@@ -5,12 +5,14 @@
  * matches cursor position even when the disk is tilted.
  */
 
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { useSceneUniforms } from "./timeContext";
 
 export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
   const { camera } = useThree();
+  const shared = useSceneUniforms();
   const mouseNdc = useMemo(() => new THREE.Vector2(), []);
   const lastNdc = useMemo(() => new THREE.Vector2(999, 999), []);
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
@@ -24,19 +26,8 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
   const quat = useMemo(() => new THREE.Quaternion(), []);
   const settling = useRef(0);
 
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      mouseNdc.set(
-        (e.clientX / window.innerWidth) * 2 - 1,
-        -(e.clientY / window.innerHeight) * 2 + 1
-      );
-      settling.current = 12; // keep lerping a few frames after move
-    };
-    window.addEventListener("mousemove", onMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMove);
-  }, [mouseNdc]);
-
   useFrame(() => {
+    mouseNdc.set(shared.pointerNdc.x, shared.pointerNdc.y);
     if (Math.abs(mouseNdc.x) <= 0.001 && Math.abs(mouseNdc.y) <= 0.001) return;
 
     const ndcMoved =

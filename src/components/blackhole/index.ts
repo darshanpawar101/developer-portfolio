@@ -12,6 +12,7 @@ export {
   resolveQualityTier,
   resolveFraming,
   readDeviceProfile,
+  flowCrossfadeInto,
 } from "./config";
 export { BlackHoleScene } from "./BlackHoleScene";
 export { BlackHoleCore } from "./BlackHoleCore";

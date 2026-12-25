@@ -23,6 +23,8 @@ export type SceneUniforms = {
   uShadowFade: SharedUniform;
   /** 1 when the HDR bloom pipeline owns tone-mapping/fade, 0 for direct render */
   uHdr: SharedUniform;
+  /** Shared mouse NDC written once by the scene pointer listener */
+  pointerNdc: { x: number; y: number };
 };
 
 export function createSceneUniforms(): SceneUniforms {
@@ -34,6 +36,7 @@ export function createSceneUniforms(): SceneUniforms {
     uFade: { value: 1 },
     uShadowFade: { value: 1 },
     uHdr: { value: 0 },
+    pointerNdc: { x: 0, y: 0 },
   };
 }
 

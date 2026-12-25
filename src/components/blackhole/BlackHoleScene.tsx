@@ -79,6 +79,8 @@ export function BlackHoleScene({
   const pointer = useRef({ x: 0, y: 0 });
   const scroll = useRef<ScrollState>({ pageProgress: 0, heroProgress: 0 });
   const bloomScaleRef = useRef(quality.bloomScale);
+  const dustScaleRef = useRef(1);
+  const dprRef = useRef<number | null>(null);
 
   // Layout breakpoints follow the viewport. Throttled via rAF so window drags
   // never trigger bursts of render-target reallocations.
@@ -206,8 +208,12 @@ export function BlackHoleScene({
   useEffect(() => {
     const onPointer = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      pointerTarget.current.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointerTarget.current.y = -((e.clientY / window.innerHeight) * 2 - 1);
+      const x = (e.clientX / window.innerWidth) * 2 - 1;
+      const y = -((e.clientY / window.innerHeight) * 2 - 1);
+      pointerTarget.current.x = x;
+      pointerTarget.current.y = y;
+      shared.pointerNdc.x = x;
+      shared.pointerNdc.y = y;
     };
     const onScroll = () => {
       scroll.current = readScroll();
@@ -271,15 +277,20 @@ export function BlackHoleScene({
         quality={quality}
         reducedMotion={reducedMotion}
         hdr={floatSupport}
+        dustScaleRef={dustScaleRef}
       />
       {floatSupport && (
         <BloomPipeline config={config} quality={quality} bloomScaleRef={bloomScaleRef} />
       )}
+      <ShaderWarmup />
       {!reducedMotion && (
         <AdaptiveQualityController
           minDpr={quality.minPixelRatio}
           initialBloomScale={quality.bloomScale}
+          minDustScale={quality.minDustScale}
           bloomScaleRef={bloomScaleRef}
+          dustScaleRef={dustScaleRef}
+          dprRef={dprRef}
           onDprChange={onDprStepDown}
         />
       )}
@@ -287,29 +298,63 @@ export function BlackHoleScene({
   );
 }
 
+function ShaderWarmup() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+
+  useEffect(() => {
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => {
+      const compileAsync = gl.compileAsync?.bind(gl);
+      if (compileAsync) {
+        void compileAsync(scene, camera).catch(() => {
+          if (!cancelled) gl.compile(scene, camera);
+        });
+      } else {
+        gl.compile(scene, camera);
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [gl, scene, camera]);
+
+  return null;
+}
+
 /**
  * Lightweight frame-time controller with hysteresis and capped recovery.
- * Sheds bloom resolution first (zero canvas resize), then DPR, and only
+ * Sheds bloom resolution first, then dust density, then DPR, and only
  * recovers gradually when sustained frame times drop well below 60 Hz.
  */
 function AdaptiveQualityController({
   minDpr,
   initialBloomScale,
+  minDustScale,
   bloomScaleRef,
+  dustScaleRef,
+  dprRef,
   onDprChange,
 }: {
   minDpr: number;
   initialBloomScale: number;
+  minDustScale: number;
   bloomScaleRef: { current: number };
+  dustScaleRef: { current: number };
+  dprRef: { current: number | null };
   onDprChange: (dpr: number) => void;
 }) {
   const initialDprRef = useRef<number | null>(null);
   const stateRef = useRef<ReturnType<typeof createAdaptiveQualityState> | null>(null);
+  const setDpr = useThree((s) => s.setDpr);
 
   useFrame((state, delta) => {
     if (initialDprRef.current === null || !stateRef.current) {
       initialDprRef.current = state.viewport.dpr;
-      stateRef.current = createAdaptiveQualityState(state.viewport.dpr, initialBloomScale);
+      dprRef.current = state.viewport.dpr;
+      stateRef.current = createAdaptiveQualityState(state.viewport.dpr, initialBloomScale, 1);
     }
 
     const next = stepAdaptiveQuality(stateRef.current, delta, {
@@ -317,11 +362,18 @@ function AdaptiveQualityController({
       minDpr,
       initialBloomScale,
       minBloomScale: 0.5,
+      initialDustScale: 1,
+      minDustScale,
     });
     if (!next) return;
 
     bloomScaleRef.current = next.bloomScale;
-    if (next.dpr !== state.viewport.dpr) onDprChange(next.dpr);
+    dustScaleRef.current = next.dustScale;
+    if (next.dpr !== state.viewport.dpr) {
+      dprRef.current = next.dpr;
+      setDpr(next.dpr);
+      onDprChange(next.dpr);
+    }
   });
 
   return null;

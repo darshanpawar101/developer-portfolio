@@ -314,8 +314,7 @@ vec3 bendToward(vec3 pos, vec3 dir, float amount) {
    y = razor-fine ridged luminous filaments
    z = dark magnetic lane contrast
    w = localized swirling hotspots / reconnection flares */
-vec4 plasma(float a, float r, float seedShift, float px) {
-  float lr = log(max(r, 1.0));
+vec4 plasma(float a, float r, float lr, float seedShift, float px) {
   float inflow = uTime * 0.032;
   float breathe = uTime * 0.014;
 
@@ -387,8 +386,7 @@ vec4 plasma(float a, float r, float seedShift, float px) {
 }
 
 /* Thin-disk vertical corrugation (takes unit XZ direction to skip atan/cos/sin) */
-float diskHeight(float r, vec2 dirXZ) {
-  float lr = log(max(r, 1.0));
+float diskHeight(float r, vec2 dirXZ, float lr) {
   // Multiply dirXZ by r-scale without trig; double-angle identity for sin(2φ)
   float sin2 = 2.0 * dirXZ.x * dirXZ.y;
   float cos2 = dirXZ.x * dirXZ.x - dirXZ.y * dirXZ.y;
@@ -400,7 +398,7 @@ float diskHeight(float r, vec2 dirXZ) {
 
 /* Organic outer ionized tidal streams: electric blue, luminous cyan, violet
    and fading crimson embers seamlessly branching from the outer accretion disk. */
-vec4 sampleOuterStreams(float r, float phi, float g, float slab, float px) {
+vec4 sampleOuterStreams(float r, float phi, float g, float slab, float px, float lr) {
   if (uIntro <= 0.45) return vec4(0.0);
 
   float span = max(uRingOuter - uDiskOuter * 0.82, 1.0);
@@ -415,7 +413,6 @@ vec4 sampleOuterStreams(float r, float phi, float g, float slab, float px) {
 
   // Shear each radial band smoothly along Keplerian rotation (CPU-precomputed weights)
   float omega = uOrbit * invSqrtCube(max(r, 2.0));
-  float lr = log(max(r, 1.0));
   float sw = uStreamFlow.z;
 
   float a1 = phi - omega * uStreamFlow.x * STREAM_FLOW_PERIOD;
@@ -489,12 +486,11 @@ vec4 sampleOuterStreams(float r, float phi, float g, float slab, float px) {
 
 /* Wispy, heavily sheared plunging-region tendrils spiraling from ISCO down
    toward the photon sphere, feathering cleanly into the pitch-black shadow. */
-vec4 samplePlunging(float r, float phi, float g, float slab, float px) {
+vec4 samplePlunging(float r, float phi, float g, float slab, float px, float lr) {
   float pMin = R_PHOTON * 1.24;
   if (r < pMin || uIntro <= 0.12) return vec4(0.0);
   float u = clamp((r - pMin) / max(uDiskInner - pMin, 0.1), 0.0, 1.0);
   float omega = uOrbit * invSqrtCube(max(r, 1.8));
-  float lr = log(max(r, 1.0));
   float swirl = phi - omega * uSpinTime * 0.65 + 4.8 * lr;
   float n = snoise(vec3(vec2(cos(swirl), sin(swirl)) * 3.0, lr * 3.2 - uTime * 0.08));
   // Sub-pixel tendrils sparkle; blend toward a smooth mean glow instead
@@ -522,9 +518,10 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r, float footprint) {
   // Grazing rays cross more plasma, so optical depth scales as 1/|cos i|
   float slab = 1.0 / max(abs(rayDir.y), 0.09);
   float px = footprint / max(r, 1.0);
+  float lr = log(max(r, 1.0));
 
-  if (r < uDiskInner) return samplePlunging(r, phi, g, slab, px);
-  if (r > uDiskOuter) return sampleOuterStreams(r, phi, g, slab, px);
+  if (r < uDiskInner) return samplePlunging(r, phi, g, slab, px, lr);
+  if (r > uDiskOuter) return sampleOuterStreams(r, phi, g, slab, px, lr);
 
   float rn = clamp((r - uDiskInner) / max(uDiskOuter - uDiskInner, 1e-3), 0.0, 1.0);
 
@@ -533,12 +530,12 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r, float footprint) {
   float w = uFlow.z;
   vec4 n;
   if (w > 0.985) {
-    n = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0, px);
+    n = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, lr, 0.0, px);
   } else if (w < 0.015) {
-    n = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7, px);
+    n = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, lr, 3.7, px);
   } else {
-    vec4 n1 = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0, px);
-    vec4 n2 = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7, px);
+    vec4 n1 = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, lr, 0.0, px);
+    vec4 n2 = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, lr, 3.7, px);
     n = (n1 * w + n2 * (1.0 - w)) * uFlow.w;
   }
 
@@ -575,7 +572,8 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r, float footprint) {
   // Doppler shifts colour less than brightness, so the approaching side stays
   // gold with white-hot strands rather than a uniform cream wash. The outer
   // disc grades a little cooler than its emission so it settles into crimson.
-  float gCol = pow(max(g, 1e-3), 0.62) * (1.0 - 0.3 * smoothstep(0.3, 1.0, rn));
+  float gSafe = max(g, 1e-3);
+  float gCol = exp2(0.62 * log2(gSafe)) * (1.0 - 0.3 * smoothstep(0.3, 1.0, rn));
   vec3 col = accretionColor(gCol * tEmit, rn, ionPhase, ionAmt, hotspot, g);
 
   // Soft-compress g^3 beaming above 1 so filament contrast survives on the bright side
@@ -591,7 +589,7 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r, float footprint) {
 
   // Overlap seamlessly into the delicate outer ionized tidal streams
   if (r > uDiskOuter * 0.86) {
-    vec4 outer = sampleOuterStreams(r, phi, g, slab, px);
+    vec4 outer = sampleOuterStreams(r, phi, g, slab, px, lr);
     float oA = outer.a * (1.0 - mainDisk.a * 0.78);
     mainDisk.rgb += outer.rgb * (1.0 - mainDisk.a * 0.62);
     mainDisk.a = min(1.0, mainDisk.a + oA);
@@ -766,7 +764,7 @@ void main() {
                           * exp(1.1 * max(bend - 0.5, 0.0))
                           * inversesqrt(max(abs(dir.y), 0.05));
           // Shift to corrugated slab surface y = h(r, φ) without atan/cos/sin
-          float h = diskHeight(rh, hit.xz / rh);
+          float h = diskHeight(rh, hit.xz / rh, log(max(rh, 1.0)));
           hit += dir * clamp(h * dir.y / (dir.y * dir.y + 1.2e-3), -1.15, 1.15);
           vec4 disk = sampleDisk(hit, dir, length(hit.xz), footprint);
           emit += (1.0 - alpha) * disk.rgb;
@@ -833,7 +831,7 @@ void main() {
     }
 
     // Out of steps while still orbiting close in: treat as captured
-    if (length(p) < 2.0 * R_PHOTON) open = false;
+    if (r < 2.0 * R_PHOTON) open = false;
     vec3 vd = normalize(v);
     outDir = bendToward(p, vd, weakDeflection(p, vd));
   } else {
@@ -864,7 +862,9 @@ void main() {
     float dCrit = bImpact - B_CRIT;
     if (dCrit > -pw) {
       float edgeWidth = max(pw * 1.4, 0.022);
-      float edgeGlow = exp(-pow(max(dCrit, 0.0) / edgeWidth, 1.35)) * smoothstep(-pw, pw * 0.45, dCrit);
+      float edgeT = max(dCrit, 0.0) / edgeWidth;
+      float edgePow = edgeT > 0.0 ? exp2(1.35 * log2(edgeT)) : 0.0;
+      float edgeGlow = exp(-edgePow) * smoothstep(-pw, pw * 0.45, dCrit);
       vec3 crossAxis = normalize(cross(ro, rd) + vec3(1e-5));
       float rimSide = clamp(-crossAxis.y * uSpinDir, -1.0, 1.0);
       vec3 edgeCol = mix(vec3(1.0, 0.80, 0.44), vec3(0.92, 0.96, 1.0), 0.5 + 0.5 * rimSide);
@@ -914,7 +914,7 @@ void main() {
 
 /** Shared full-screen triangle vertex pass (computes UV without a buffer attribute) */
 export const postVertex = /* glsl */ `
-varying vec2 vUv;
+varying highp vec2 vUv;
 void main() {
   vUv = position.xy * 0.5 + 0.5;
   gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -923,13 +923,13 @@ void main() {
 
 /** Soft-knee bright pass + 5-tap dual-filter downsample (first bloom level) */
 export const bloomPrefilterFragment = /* glsl */ `
-precision highp float;
+precision mediump float;
 uniform sampler2D tDiffuse;
 uniform vec2 uTexel;
 uniform float uExposure;
 uniform float uThreshold;
 uniform float uKnee;
-varying vec2 vUv;
+varying highp vec2 vUv;
 
 vec3 prefilter(vec3 c) {
   vec3 e = c * uExposure;
@@ -953,10 +953,10 @@ void main() {
 
 /** Dual-filter downsample (Kawase) */
 export const bloomDownFragment = /* glsl */ `
-precision highp float;
+precision mediump float;
 uniform sampler2D tDiffuse;
 uniform vec2 uTexel;
-varying vec2 vUv;
+varying highp vec2 vUv;
 
 void main() {
   vec2 h = uTexel;
@@ -971,10 +971,10 @@ void main() {
 
 /** Dual-filter tent upsample, blended additively onto the larger level */
 export const bloomUpFragment = /* glsl */ `
-precision highp float;
+precision mediump float;
 uniform sampler2D tDiffuse;
 uniform vec2 uTexel;
-varying vec2 vUv;
+varying highp vec2 vUv;
 
 void main() {
   vec2 h = uTexel;
@@ -992,7 +992,7 @@ void main() {
 
 /** Final composite: subtle lens dispersion + atmospheric bloom + filmic grade */
 export const bloomCompositeFragment = /* glsl */ `
-precision highp float;
+precision mediump float;
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
 uniform float uExposure;
@@ -1000,7 +1000,7 @@ uniform float uStrength;
 uniform float uFade;
 uniform float uAspect;
 uniform float uGlow;
-varying vec2 vUv;
+varying highp vec2 vUv;
 
 ${GLSL_TONEMAP}
 
@@ -1201,6 +1201,7 @@ void main() {
 `;
 
 export const dustFragment = /* glsl */ `
+precision highp float;
 uniform float uThemeMode;
 
 varying vec3 vColor;

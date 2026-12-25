@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { useTheme } from "next-themes";
 import {
   type BlackHoleConfigInput,
+  type QualityPreset,
   QUALITY_PRESETS,
   readDeviceProfile,
   resolveConfig,
@@ -96,18 +97,32 @@ export function ParticleBackgroundV2({
   );
   const isLight = mounted && theme === "light";
 
-  // Rendered client-only (ssr: false), so window is available in these initialisers.
-  // Single WebGL2 probe context detects float support and software renderers at once.
-  const [probe] = useState(probeWebGL);
-  const [quality] = useState(
-    () => QUALITY_PRESETS[resolveQualityTier(readDeviceProfile(probe.softwareRenderer))]
-  );
+  // Defer the throwaway WebGL probe until after first paint so the portfolio
+  // chrome can render before the background scene starts compiling shaders.
+  const [probe, setProbe] = useState<WebGLProbe | null>(null);
+  const [quality, setQuality] = useState<QualityPreset | null>(null);
   const [contextLost, setContextLost] = useState(false);
-  const [dpr, setDpr] = useState(() =>
-    Math.min(window.devicePixelRatio || 1, quality.pixelRatioLimit)
-  );
+  const [dpr, setDpr] = useState(1);
   const [tabVisible, setTabVisible] = useState(true);
   const cleanupContextRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const nextProbe = probeWebGL();
+      const nextQuality =
+        QUALITY_PRESETS[resolveQualityTier(readDeviceProfile(nextProbe.softwareRenderer))];
+      const nextDpr = Math.min(window.devicePixelRatio || 1, nextQuality.pixelRatioLimit);
+      setProbe(nextProbe);
+      setQuality(nextQuality);
+      setDpr(nextDpr);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     const onVisibility = () => setTabVisible(document.visibilityState === "visible");
@@ -141,7 +156,6 @@ export function ParticleBackgroundV2({
   const onDprStepDown = useCallback((next: number) => setDpr(next), []);
 
   const frameloop = !tabVisible ? "never" : reducedMotion ? "demand" : "always";
-  const useFallback = !probe.webgl2 || contextLost;
 
   return (
     <div
@@ -160,7 +174,7 @@ export function ParticleBackgroundV2({
         </>
       )}
 
-      {useFallback ? (
+      {!probe || !quality || !probe.webgl2 || contextLost ? (
         <BlackHoleFallback />
       ) : (
         <Canvas

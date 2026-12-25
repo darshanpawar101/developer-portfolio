@@ -43,12 +43,26 @@ export function flowCrossfade(
   spinTime: number,
   period: number
 ): [number, number, number, number] {
+  const out: [number, number, number, number] = [0, 0, 0, 1];
+  flowCrossfadeInto(out, spinTime, period);
+  return out;
+}
+
+/** Writes crossfade state into an existing 4-slot target to avoid per-frame allocations. */
+export function flowCrossfadeInto(
+  out: { [index: number]: number },
+  spinTime: number,
+  period: number
+): void {
   const s = spinTime / period;
   const f1 = s - Math.floor(s);
   const f2 = s + 0.5 - Math.floor(s + 0.5);
   const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * f1);
   const denom = Math.max(w * w + (1 - w) * (1 - w), 1e-4);
-  return [f1, f2, w, 1 / Math.sqrt(denom)];
+  out[0] = f1;
+  out[1] = f2;
+  out[2] = w;
+  out[3] = 1 / Math.sqrt(denom);
 }
 
 export type BlackHoleConfig = {
@@ -138,6 +152,8 @@ export type QualityPreset = {
   bloomScale: number;
   /** How strongly the bloom is added back during compositing */
   bloomStrength: number;
+  /** Floor for adaptive dust draw-count scaling */
+  minDustScale: number;
 };
 
 export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
@@ -152,6 +168,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
     bloomScale: 1.0,
     // Applied after dividing by the level count, so tiers stay equally bright
     bloomStrength: 1.12,
+    minDustScale: 0.7,
   },
   medium: {
     maxSteps: 90,
@@ -163,6 +180,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
     bloomMips: 5,
     bloomScale: 0.75,
     bloomStrength: 1.08,
+    minDustScale: 0.65,
   },
   low: {
     maxSteps: 64,
@@ -174,6 +192,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
     bloomMips: 4,
     bloomScale: 0.5,
     bloomStrength: 1.05,
+    minDustScale: 0.6,
   },
 };
 
@@ -183,16 +202,29 @@ export type DeviceProfile = {
   hardwareConcurrency?: number;
   /** True when the browser reports a software rasterizer (e.g. SwiftShader/llvmpipe) */
   softwareRenderer?: boolean;
+  coarsePointer?: boolean;
+  maxTouchPoints?: number;
 };
 
 export function resolveQualityTier({
   width,
-  deviceMemory = 8,
+  deviceMemory,
   hardwareConcurrency = 8,
   softwareRenderer = false,
+  coarsePointer = false,
+  maxTouchPoints = 0,
 }: DeviceProfile): QualityTier {
-  if (softwareRenderer || width < 768 || deviceMemory <= 2) return "low";
-  if (width < 1024 || deviceMemory <= 4 || hardwareConcurrency <= 4) return "medium";
+  if (softwareRenderer || width < 768 || (deviceMemory !== undefined && deviceMemory <= 2)) {
+    return "low";
+  }
+
+  const modestMemory = deviceMemory !== undefined && deviceMemory <= 4;
+  const tabletLike = coarsePointer || maxTouchPoints > 1;
+  if (width < 1024 || modestMemory || hardwareConcurrency <= 4) return "medium";
+  // Wide tablets should not inherit the 120-step desktop path solely because of viewport width.
+  if (tabletLike && width <= 1366) return "medium";
+  // Safari-class browsers omit deviceMemory; keep capable desktops high, but not unknown touch devices.
+  if (deviceMemory === undefined && tabletLike) return "medium";
   return "high";
 }
 
@@ -204,6 +236,8 @@ export function readDeviceProfile(softwareRenderer = false): DeviceProfile {
     deviceMemory: nav.deviceMemory,
     hardwareConcurrency: nav.hardwareConcurrency,
     softwareRenderer,
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+    maxTouchPoints: nav.maxTouchPoints,
   };
 }
 
@@ -219,6 +253,7 @@ export type AdaptiveQualityState = {
   cooldownSec: number;
   upgrades: number;
   bloomScale: number;
+  dustScale: number;
   dpr: number;
 };
 
@@ -227,6 +262,8 @@ export type AdaptiveQualityLimits = {
   minDpr: number;
   initialBloomScale: number;
   minBloomScale: number;
+  initialDustScale?: number;
+  minDustScale?: number;
   /** Step down when sustained average exceeds ~44 FPS budget */
   downThresholdMs?: number;
   /** Recover gradually only when well below 60 Hz budget to avoid oscillation */
@@ -239,7 +276,8 @@ export type AdaptiveQualityLimits = {
 
 export function createAdaptiveQualityState(
   initialDpr: number,
-  initialBloomScale: number
+  initialBloomScale: number,
+  initialDustScale = 1
 ): AdaptiveQualityState {
   return {
     emaMs: 16.67,
@@ -251,21 +289,22 @@ export function createAdaptiveQualityState(
     cooldownSec: 0,
     upgrades: 0,
     bloomScale: initialBloomScale,
+    dustScale: initialDustScale,
     dpr: initialDpr,
   };
 }
 
 /**
  * Feeds one frame delta into the adaptive quality state machine.
- * Returns updated dpr/bloomScale when a transition triggers, else null.
- * Sheds bloom resolution first (zero canvas resize), then DPR, and caps
+ * Returns updated dpr/bloomScale/dustScale when a transition triggers, else null.
+ * Sheds bloom resolution first, then dust density, then DPR, and caps
  * upward recoveries so quality cannot ping-pong on borderline hardware.
  */
 export function stepAdaptiveQuality(
   state: AdaptiveQualityState,
   deltaSec: number,
   limits: AdaptiveQualityLimits
-): { dpr: number; bloomScale: number } | null {
+): { dpr: number; bloomScale: number; dustScale: number } | null {
   // Ignore tab-resume, GC, and shader-compile hitches
   if (deltaSec <= 0 || deltaSec > 0.2) return null;
 
@@ -302,6 +341,8 @@ export function stepAdaptiveQuality(
     if (state.slowWindows < 2) return null;
     state.slowWindows = 0;
 
+    const minDustScale = limits.minDustScale ?? 0.6;
+
     // 1. First shed bloom resolution (soft, imperceptible fill-rate win)
     if (state.bloomScale > limits.minBloomScale + 0.01) {
       state.bloomScale = Math.max(
@@ -309,15 +350,25 @@ export function stepAdaptiveQuality(
         Math.round((state.bloomScale - 0.25) * 100) / 100
       );
       state.cooldownSec = cooldown;
-      return { dpr: state.dpr, bloomScale: state.bloomScale };
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
     }
 
-    // 2. Then step render pixel ratio down
+    // 2. Then thin the dust field without regenerating buffers
+    if (state.dustScale > minDustScale + 0.01) {
+      state.dustScale = Math.max(
+        minDustScale,
+        Math.round((state.dustScale - 0.15) * 100) / 100
+      );
+      state.cooldownSec = cooldown;
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
+    }
+
+    // 3. Then step render pixel ratio down
     const nextDpr = Math.max(limits.minDpr, Math.round(state.dpr * 0.85 * 100) / 100);
     if (nextDpr < state.dpr) {
       state.dpr = nextDpr;
       state.cooldownSec = cooldown;
-      return { dpr: state.dpr, bloomScale: state.bloomScale };
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
     }
     return null;
   }
@@ -328,11 +379,23 @@ export function stepAdaptiveQuality(
     if (state.fastWindows < 4) return null;
     state.fastWindows = 0;
 
+    const initialDustScale = limits.initialDustScale ?? 1;
+
     if (state.dpr < limits.initialDpr - 0.01) {
       state.dpr = Math.min(limits.initialDpr, Math.round((state.dpr + 0.1) * 100) / 100);
       state.upgrades += 1;
       state.cooldownSec = cooldown * 1.5;
-      return { dpr: state.dpr, bloomScale: state.bloomScale };
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
+    }
+
+    if (state.dustScale < initialDustScale - 0.01) {
+      state.dustScale = Math.min(
+        initialDustScale,
+        Math.round((state.dustScale + 0.15) * 100) / 100
+      );
+      state.upgrades += 1;
+      state.cooldownSec = cooldown * 1.5;
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
     }
 
     if (state.bloomScale < limits.initialBloomScale - 0.01) {
@@ -342,7 +405,7 @@ export function stepAdaptiveQuality(
       );
       state.upgrades += 1;
       state.cooldownSec = cooldown * 1.5;
-      return { dpr: state.dpr, bloomScale: state.bloomScale };
+      return { dpr: state.dpr, bloomScale: state.bloomScale, dustScale: state.dustScale };
     }
     return null;
   }

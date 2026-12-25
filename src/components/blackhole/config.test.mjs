@@ -7,6 +7,7 @@ import {
   SCHWARZSCHILD,
   createAdaptiveQualityState,
   flowCrossfade,
+  flowCrossfadeInto,
   introSpinRate,
   resolveConfig,
   resolveFraming,
@@ -73,6 +74,34 @@ describe("resolveQualityTier", () => {
     assert.equal(resolveQualityTier({ width: 1440, deviceMemory: 8, hardwareConcurrency: 8 }), "high");
   });
 
+  it("keeps capable Safari-class desktops on high when deviceMemory is unavailable", () => {
+    assert.equal(resolveQualityTier({ width: 1440, hardwareConcurrency: 8 }), "high");
+  });
+
+  it("does not give a wide tablet the high tier solely because of viewport width", () => {
+    assert.equal(
+      resolveQualityTier({
+        width: 1180,
+        hardwareConcurrency: 8,
+        coarsePointer: true,
+        maxTouchPoints: 5,
+      }),
+      "medium"
+    );
+  });
+
+  it("keeps unknown-memory touch devices off the high tier", () => {
+    assert.equal(
+      resolveQualityTier({
+        width: 1440,
+        hardwareConcurrency: 8,
+        coarsePointer: true,
+        maxTouchPoints: 5,
+      }),
+      "medium"
+    );
+  });
+
   it("keeps each tier cheaper than the one above it", () => {
     assert.ok(QUALITY_PRESETS.low.maxSteps < QUALITY_PRESETS.medium.maxSteps);
     assert.ok(QUALITY_PRESETS.medium.maxSteps < QUALITY_PRESETS.high.maxSteps);
@@ -102,6 +131,8 @@ describe("resolveQualityTier", () => {
     assert.ok(QUALITY_PRESETS.medium.bloomMips <= QUALITY_PRESETS.high.bloomMips);
     assert.ok(QUALITY_PRESETS.low.bloomScale <= QUALITY_PRESETS.medium.bloomScale);
     assert.ok(QUALITY_PRESETS.medium.bloomScale <= QUALITY_PRESETS.high.bloomScale);
+    assert.ok(QUALITY_PRESETS.low.minDustScale <= QUALITY_PRESETS.medium.minDustScale);
+    assert.ok(QUALITY_PRESETS.medium.minDustScale <= QUALITY_PRESETS.high.minDustScale);
   });
 });
 
@@ -111,6 +142,8 @@ describe("stepAdaptiveQuality", () => {
     minDpr: 0.75,
     initialBloomScale: 1.0,
     minBloomScale: 0.5,
+    initialDustScale: 1,
+    minDustScale: 0.7,
     windowSize: 10,
     warmupSec: 0,
     cooldownSec: 0,
@@ -129,7 +162,27 @@ describe("stepAdaptiveQuality", () => {
     for (let i = 0; i < 20; i++) {
       result = stepAdaptiveQuality(s, 0.03, limits) ?? result;
     }
-    assert.deepEqual(result, { dpr: 1.5, bloomScale: 0.75 });
+    assert.deepEqual(result, { dpr: 1.5, bloomScale: 0.75, dustScale: 1 });
+  });
+
+  it("sheds dust density after bloom is already at its floor", () => {
+    const s = createAdaptiveQualityState(1.5, 0.5, 1);
+    let result = null;
+    for (let i = 0; i < 20; i++) {
+      result = stepAdaptiveQuality(s, 0.03, { ...limits, initialBloomScale: 0.5 }) ?? result;
+    }
+    assert.deepEqual(result, { dpr: 1.5, bloomScale: 0.5, dustScale: 0.85 });
+  });
+
+  it("steps DPR down only after bloom and dust have been reduced", () => {
+    const s = createAdaptiveQualityState(1.5, 0.5, 0.7);
+    let result = null;
+    for (let i = 0; i < 20; i++) {
+      result = stepAdaptiveQuality(s, 0.03, { ...limits, initialBloomScale: 0.5 }) ?? result;
+    }
+    assert.equal(result?.bloomScale, 0.5);
+    assert.equal(result?.dustScale, 0.7);
+    assert.ok((result?.dpr ?? 1.5) < 1.5);
   });
 
   it("caps upward recoveries to prevent quality ping-pong", () => {
@@ -212,6 +265,14 @@ for (const [name, period] of Object.entries(FLOW_PERIODS)) {
         const [, , w, norm] = flowCrossfade(t, period);
         const amplitude = norm * Math.sqrt(w * w + (1 - w) * (1 - w));
         assert.ok(Math.abs(amplitude - 1) < 1e-9);
+      }
+    });
+
+    it("writes the same crossfade state into an existing target", () => {
+      const target = [0, 0, 0, 0];
+      for (const t of times) {
+        flowCrossfadeInto(target, t, period);
+        assert.deepEqual(target, flowCrossfade(t, period));
       }
     });
   });

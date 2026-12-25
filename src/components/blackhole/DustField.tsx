@@ -16,12 +16,14 @@ export function DustField({
   quality,
   reducedMotion,
   hdr,
+  dustScaleRef,
 }: {
   config: BlackHoleConfig;
   quality: QualityPreset;
   reducedMotion: boolean;
   /** HDR bloom pipeline is active (dark theme + float targets) */
   hdr: boolean;
+  dustScaleRef: { current: number };
 }) {
   const pointsRef = useRef<THREE.Points>(null);
   const geoRef = useRef<THREE.BufferGeometry | null>(null);
@@ -46,7 +48,13 @@ export function DustField({
 
   const uniforms = useMemo(
     () => ({
-      ...shared,
+      uTime: shared.uTime,
+      uSpinTime: shared.uSpinTime,
+      uIntro: shared.uIntro,
+      uSpinDir: shared.uSpinDir,
+      uFade: shared.uFade,
+      uShadowFade: shared.uShadowFade,
+      uHdr: shared.uHdr,
       uThemeMode: { value: config.themeMode },
       uOrbit: { value: config.orbitalSpeed },
       uSize: { value: config.particleSize },
@@ -94,6 +102,12 @@ export function DustField({
       uniforms.uResolution.value.set(w * dpr, h * dpr);
     }
     if (!reducedMotion) uniforms.uMouse.value.copy(mouse);
+
+    const geo = geoRef.current;
+    if (geo) {
+      const drawCount = Math.max(1, Math.floor(attributes.count * dustScaleRef.current));
+      if (geo.drawRange.count !== drawCount) geo.setDrawRange(0, drawCount);
+    }
   });
 
   const isLight = config.themeMode > 0.5;

@@ -190,11 +190,21 @@ export function BloomPipeline({
     gl.render(ctx.quadMesh, ctx.quadCamera);
   }
 
+  function releaseHdrResources() {
+    ctx.hdrTarget?.dispose();
+    ctx.hdrTarget = null;
+    ctx.mips.forEach((mip) => mip.dispose());
+    ctx.mips.length = 0;
+    ctx.hdrSize.set(0, 0);
+    ctx.bloomBase.set(0, 0);
+  }
+
   useFrame(() => {
     const hdrMode = config.themeMode < 0.5;
     shared.uHdr.value = hdrMode ? 1 : 0;
 
     if (!hdrMode) {
+      if (ctx.hdrTarget || ctx.mips.length > 0) releaseHdrResources();
       gl.setRenderTarget(null);
       gl.render(scene, camera);
       return;
