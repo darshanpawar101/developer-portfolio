@@ -4,12 +4,14 @@ import {
   DEFAULT_BLACK_HOLE_CONFIG,
   QUALITY_PRESETS,
   SCHWARZSCHILD,
+  createAdaptiveQualityState,
   introSpinRate,
   resolveConfig,
   resolveFraming,
   resolveQualityTier,
   scrollFade,
   shadowFade,
+  stepAdaptiveQuality,
 } from "./config.ts";
 
 describe("SCHWARZSCHILD", () => {
@@ -76,13 +78,65 @@ describe("resolveQualityTier", () => {
     assert.ok(QUALITY_PRESETS.low.pixelRatioLimit <= QUALITY_PRESETS.high.pixelRatioLimit);
   });
 
+  it("uses the low tier on software renderers regardless of screen size", () => {
+    assert.equal(
+      resolveQualityTier({
+        width: 1440,
+        deviceMemory: 16,
+        hardwareConcurrency: 12,
+        softwareRenderer: true,
+      }),
+      "low"
+    );
+  });
+
   it("gives every tier a usable bloom chain, cheaper on lower tiers", () => {
     for (const tier of ["low", "medium", "high"]) {
       assert.ok(QUALITY_PRESETS[tier].bloomMips >= 1);
       assert.ok(QUALITY_PRESETS[tier].bloomStrength > 0);
+      assert.ok(QUALITY_PRESETS[tier].bloomScale >= 0.5 && QUALITY_PRESETS[tier].bloomScale <= 1);
     }
     assert.ok(QUALITY_PRESETS.low.bloomMips <= QUALITY_PRESETS.medium.bloomMips);
     assert.ok(QUALITY_PRESETS.medium.bloomMips <= QUALITY_PRESETS.high.bloomMips);
+    assert.ok(QUALITY_PRESETS.low.bloomScale <= QUALITY_PRESETS.medium.bloomScale);
+    assert.ok(QUALITY_PRESETS.medium.bloomScale <= QUALITY_PRESETS.high.bloomScale);
+  });
+});
+
+describe("stepAdaptiveQuality", () => {
+  const limits = {
+    initialDpr: 1.5,
+    minDpr: 0.75,
+    initialBloomScale: 1.0,
+    minBloomScale: 0.5,
+    windowSize: 10,
+    warmupSec: 0,
+    cooldownSec: 0,
+    maxUpgrades: 2,
+  };
+
+  it("ignores huge spike frames (tab switches / GC)", () => {
+    const s = createAdaptiveQualityState(1.5, 1.0);
+    assert.equal(stepAdaptiveQuality(s, 0.5, limits), null);
+    assert.equal(s.windowFrames, 0);
+  });
+
+  it("sheds bloomScale before stepping DPR down on sustained slow frames", () => {
+    const s = createAdaptiveQualityState(1.5, 1.0);
+    let result = null;
+    for (let i = 0; i < 20; i++) {
+      result = stepAdaptiveQuality(s, 0.03, limits) ?? result;
+    }
+    assert.deepEqual(result, { dpr: 1.5, bloomScale: 0.75 });
+  });
+
+  it("caps upward recoveries to prevent quality ping-pong", () => {
+    const s = createAdaptiveQualityState(1.0, 0.5);
+    let changes = 0;
+    for (let i = 0; i < 200; i++) {
+      if (stepAdaptiveQuality(s, 0.008, limits)) changes += 1;
+    }
+    assert.ok(changes <= limits.maxUpgrades);
   });
 });
 

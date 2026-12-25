@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { BlackHoleConfig, QualityPreset } from "./config";
+import { createFullscreenTriangle } from "./geometry";
 import {
   postVertex,
   bloomPrefilterFragment,
@@ -31,16 +32,19 @@ function makeHdrTarget(w: number, h: number): THREE.WebGLRenderTarget {
  * HDR bloom for the dark theme.
  *
  * A positive useFrame priority disables R3F's automatic render, so this owns
- * the frame: it draws the scene into a half-float target, builds a dual-filter
- * bloom chain, then composites and tone-maps to the canvas with alpha-correct
- * coverage. Light theme (or GPUs without float targets) renders directly.
+ * the frame: it draws the scene into a lazily-allocated half-float target,
+ * builds a dual-filter bloom chain (scaled by bloomScaleRef with zero React
+ * re-renders), then composites and tone-maps to the canvas with alpha-correct
+ * coverage. Light theme renders directly without allocating HDR targets.
  */
 export function BloomPipeline({
   config,
   quality,
+  bloomScaleRef,
 }: {
   config: BlackHoleConfig;
   quality: QualityPreset;
+  bloomScaleRef: RefObject<number>;
 }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -49,8 +53,9 @@ export function BloomPipeline({
 
   const ctx = useMemo(() => {
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const quadGeometry = new THREE.PlaneGeometry(2, 2);
+    const quadGeometry = createFullscreenTriangle();
     const quadMesh = new THREE.Mesh(quadGeometry);
+    quadMesh.frustumCulled = false;
 
     const prefilterMat = new THREE.ShaderMaterial({
       vertexShader: postVertex,
@@ -59,8 +64,8 @@ export function BloomPipeline({
         tDiffuse: { value: null },
         uTexel: { value: new THREE.Vector2() },
         uExposure: { value: config.exposure },
-        uThreshold: { value: 1.3 },
-        uKnee: { value: 0.6 },
+        uThreshold: { value: 1.08 },
+        uKnee: { value: 0.58 },
       },
       depthTest: false,
       depthWrite: false,
@@ -98,6 +103,8 @@ export function BloomPipeline({
         uExposure: { value: config.exposure },
         uStrength: { value: 0.9 },
         uFade: { value: 1 },
+        uAspect: { value: 1.6 },
+        uGlow: { value: config.glowIntensity },
       },
       depthTest: false,
       depthWrite: false,
@@ -112,23 +119,27 @@ export function BloomPipeline({
       downMat,
       upMat,
       compositeMat,
-      hdrTarget: makeHdrTarget(2, 2),
+      // Lazily allocated on the first dark-theme frame
+      hdrTarget: null as THREE.WebGLRenderTarget | null,
       mips: [] as THREE.WebGLRenderTarget[],
-      size: new THREE.Vector2(),
+      hdrSize: new THREE.Vector2(),
+      bloomBase: new THREE.Vector2(),
       bufferSize: new THREE.Vector2(),
+      clearReady: false,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep post exposure in sync with config
+  // Keep post exposure and glow intensity in sync with config
   useEffect(() => {
     ctx.prefilterMat.uniforms.uExposure.value = config.exposure;
     ctx.compositeMat.uniforms.uExposure.value = config.exposure;
-  }, [config.exposure, ctx]);
+    ctx.compositeMat.uniforms.uGlow.value = config.glowIntensity;
+  }, [config.exposure, config.glowIntensity, ctx]);
 
   useEffect(() => {
     return () => {
-      ctx.hdrTarget.dispose();
+      ctx.hdrTarget?.dispose();
       ctx.mips.forEach((m) => m.dispose());
       ctx.quadGeometry.dispose();
       ctx.prefilterMat.dispose();
@@ -138,14 +149,28 @@ export function BloomPipeline({
     };
   }, [ctx]);
 
-  function resize(w: number, h: number) {
-    if (ctx.size.x === w && ctx.size.y === h) return;
-    ctx.size.set(w, h);
-    ctx.hdrTarget.setSize(w, h);
+  function ensureHdrTarget(w: number, h: number): THREE.WebGLRenderTarget {
+    if (!ctx.hdrTarget) {
+      ctx.hdrTarget = makeHdrTarget(w, h);
+      ctx.hdrSize.set(w, h);
+      return ctx.hdrTarget;
+    }
+    if (ctx.hdrSize.x !== w || ctx.hdrSize.y !== h) {
+      ctx.hdrSize.set(w, h);
+      ctx.hdrTarget.setSize(w, h);
+    }
+    return ctx.hdrTarget;
+  }
+
+  function ensureBloomMips(w: number, h: number, bloomScale: number) {
+    const bw = Math.max(MIN_MIP_EDGE, Math.floor(w * 0.5 * bloomScale));
+    const bh = Math.max(MIN_MIP_EDGE, Math.floor(h * 0.5 * bloomScale));
+    if (ctx.bloomBase.x === bw && ctx.bloomBase.y === bh) return;
+    ctx.bloomBase.set(bw, bh);
 
     const wanted: Array<[number, number]> = [];
-    let mw = Math.max(1, w >> 1);
-    let mh = Math.max(1, h >> 1);
+    let mw = bw;
+    let mh = bh;
     while (wanted.length < quality.bloomMips && Math.min(mw, mh) >= MIN_MIP_EDGE) {
       wanted.push([mw, mh]);
       mw = Math.max(1, mw >> 1);
@@ -178,13 +203,18 @@ export function BloomPipeline({
     const buffer = gl.getDrawingBufferSize(ctx.bufferSize);
     const w = Math.max(1, Math.floor(buffer.x));
     const h = Math.max(1, Math.floor(buffer.y));
-    resize(w, h);
+    const hdrTarget = ensureHdrTarget(w, h);
+    ensureBloomMips(w, h, bloomScaleRef.current);
+
+    if (!ctx.clearReady) {
+      gl.setClearColor(0x000000, 0);
+      ctx.clearReady = true;
+    }
 
     // 1. Scene → HDR target
     const prevAutoClear = gl.autoClear;
     gl.autoClear = true;
-    gl.setRenderTarget(ctx.hdrTarget);
-    gl.setClearColor(0x000000, 0);
+    gl.setRenderTarget(hdrTarget);
     gl.clear(true, false, false);
     gl.render(scene, camera);
 
@@ -192,7 +222,7 @@ export function BloomPipeline({
     try {
       if (mips.length > 0) {
         // 2a. Bright prefilter + first downsample
-        ctx.prefilterMat.uniforms.tDiffuse.value = ctx.hdrTarget.texture;
+        ctx.prefilterMat.uniforms.tDiffuse.value = hdrTarget.texture;
         ctx.prefilterMat.uniforms.uTexel.value.set(1 / w, 1 / h);
         blit(ctx.prefilterMat, mips[0]);
 
@@ -215,12 +245,13 @@ export function BloomPipeline({
       }
 
       // 3. Composite to the canvas. Divide by level count so bloom brightness
-      // does not grow just because a higher tier builds a deeper chain.
-      ctx.compositeMat.uniforms.tScene.value = ctx.hdrTarget.texture;
-      ctx.compositeMat.uniforms.tBloom.value = mips.length > 0 ? mips[0].texture : ctx.hdrTarget.texture;
+      // stays consistent across tiers and dynamic bloom scales.
+      ctx.compositeMat.uniforms.tScene.value = hdrTarget.texture;
+      ctx.compositeMat.uniforms.tBloom.value = mips.length > 0 ? mips[0].texture : hdrTarget.texture;
       ctx.compositeMat.uniforms.uStrength.value =
         mips.length > 0 ? quality.bloomStrength / mips.length : 0;
       ctx.compositeMat.uniforms.uFade.value = shared.uFade.value;
+      ctx.compositeMat.uniforms.uAspect.value = w / Math.max(h, 1);
       blit(ctx.compositeMat, null);
     } finally {
       gl.autoClear = prevAutoClear;

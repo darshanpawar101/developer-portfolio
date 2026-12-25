@@ -4,9 +4,23 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { BlackHoleConfig, QualityPreset } from "./config";
+import { createFullscreenTriangle } from "./geometry";
 import { coreVertex, coreFragment } from "./shaders";
-import { disposeObject3D } from "./dispose";
+import { disposeMaterial } from "./dispose";
 import { useSceneUniforms } from "./timeContext";
+
+const FLOW_PERIOD = 14.0;
+const STREAM_FLOW_PERIOD = 18.9;
+const TAU = Math.PI * 2;
+
+function writeFlow(out: THREE.Vector4, spinTime: number, period: number) {
+  const s = spinTime / period;
+  const f1 = s - Math.floor(s);
+  const f2 = s + 0.5 - Math.floor(s + 0.5);
+  const w = 0.5 - 0.5 * Math.cos(TAU * f1);
+  const denom = Math.max(w * w + (1 - w) * (1 - w), 1e-4);
+  out.set(f1, f2, w, 1 / Math.sqrt(denom));
+}
 
 /**
  * Full-screen ray-traced pass: event horizon shadow, lensed accretion disk,
@@ -20,9 +34,14 @@ export function BlackHoleCore({
   quality: QualityPreset;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.ShaderMaterial | null>(null);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   const shared = useSceneUniforms();
+  const lastViewRef = useRef({ h: -1, dpr: -1, fov: -1 });
+  const lastSpinRef = useRef(NaN);
+
+  const geometry = useMemo(() => createFullscreenTriangle(), []);
 
   const defines = useMemo(
     () => ({ MAX_STEPS: quality.maxSteps, OCTAVES: quality.noiseOctaves }),
@@ -45,6 +64,8 @@ export function BlackHoleCore({
       uRingOuter: { value: config.ringOuterRadius },
       uBound: { value: config.boundRadius },
       uPixelAngle: { value: 0.001 },
+      uFlow: { value: new THREE.Vector4(0, 0.5, 0, 1) },
+      uStreamFlow: { value: new THREE.Vector4(0, 0.5, 0, 1) },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [camera, shared]
@@ -75,22 +96,44 @@ export function BlackHoleCore({
 
   useFrame((state) => {
     const cam = state.camera as THREE.PerspectiveCamera;
-    const heightPx = state.size.height * state.viewport.dpr;
-    uniforms.uPixelAngle.value =
-      (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(heightPx, 1);
+    const h = state.size.height;
+    const dpr = state.viewport.dpr;
+    const lv = lastViewRef.current;
+    if (h !== lv.h || dpr !== lv.dpr || cam.fov !== lv.fov) {
+      lv.h = h;
+      lv.dpr = dpr;
+      lv.fov = cam.fov;
+      const heightPx = h * dpr;
+      uniforms.uPixelAngle.value =
+        (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(heightPx, 1);
+    }
+
+    const spin = shared.uSpinTime.value;
+    if (spin !== lastSpinRef.current) {
+      lastSpinRef.current = spin;
+      writeFlow(uniforms.uFlow.value, spin, FLOW_PERIOD);
+      writeFlow(uniforms.uStreamFlow.value, spin, STREAM_FLOW_PERIOD);
+    }
   });
 
+  // Dispose replaced materials cleanly if shader defines ever change
   useEffect(() => {
-    const mesh = meshRef.current;
+    const mat = matRef.current;
     return () => {
-      if (mesh) disposeObject3D(mesh);
+      if (mat) disposeMaterial(mat);
     };
-  }, []);
+  }, [defines.MAX_STEPS, defines.OCTAVES]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
 
   return (
-    <mesh ref={meshRef} frustumCulled={false} renderOrder={-1}>
-      <planeGeometry args={[2, 2]} />
+    <mesh ref={meshRef} geometry={geometry} frustumCulled={false} renderOrder={-1}>
       <shaderMaterial
+        ref={matRef}
         key={`${defines.MAX_STEPS}-${defines.OCTAVES}`}
         vertexShader={coreVertex}
         fragmentShader={coreFragment}

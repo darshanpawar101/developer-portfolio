@@ -22,7 +22,6 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
   const worldPoint = useMemo(() => new THREE.Vector3(), []);
   const invMatrix = useMemo(() => new THREE.Matrix4(), []);
   const quat = useMemo(() => new THREE.Quaternion(), []);
-  const dirty = useRef(false);
   const settling = useRef(0);
 
   useEffect(() => {
@@ -31,7 +30,6 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
         (e.clientX / window.innerWidth) * 2 - 1,
         -(e.clientY / window.innerHeight) * 2 + 1
       );
-      dirty.current = true;
       settling.current = 12; // keep lerping a few frames after move
     };
     window.addEventListener("mousemove", onMove, { passive: true });
@@ -51,7 +49,6 @@ export function useMouseOnPlane(targetRef?: RefObject<THREE.Object3D | null>) {
     } else {
       settling.current -= 1;
     }
-    dirty.current = false;
 
     const target = targetRef?.current;
     if (target) {

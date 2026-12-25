@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { BlackHoleConfig, QualityPreset } from "./config";
 import { generateDust } from "./geometry";
 import { dustVertex, dustFragment } from "./shaders";
-import { disposeObject3D } from "./dispose";
+import { disposeMaterial } from "./dispose";
 import { useMouseOnPlane } from "./useMouseOnPlane";
 import { useSceneUniforms } from "./timeContext";
 
@@ -24,6 +24,9 @@ export function DustField({
   hdr: boolean;
 }) {
   const pointsRef = useRef<THREE.Points>(null);
+  const geoRef = useRef<THREE.BufferGeometry | null>(null);
+  const matRef = useRef<THREE.ShaderMaterial | null>(null);
+  const lastViewRef = useRef({ w: -1, h: -1, dpr: -1 });
   const invalidate = useThree((s) => s.invalidate);
   const mouse = useMouseOnPlane();
   const shared = useSceneUniforms();
@@ -80,20 +83,37 @@ export function DustField({
 
   useFrame((state) => {
     const dpr = state.viewport.dpr;
-    uniforms.uPixelRatio.value = dpr;
-    uniforms.uResolution.value.set(state.size.width * dpr, state.size.height * dpr);
+    const w = state.size.width;
+    const h = state.size.height;
+    const lv = lastViewRef.current;
+    if (w !== lv.w || h !== lv.h || dpr !== lv.dpr) {
+      lv.w = w;
+      lv.h = h;
+      lv.dpr = dpr;
+      uniforms.uPixelRatio.value = dpr;
+      uniforms.uResolution.value.set(w * dpr, h * dpr);
+    }
     if (!reducedMotion) uniforms.uMouse.value.copy(mouse);
   });
 
-  useEffect(() => {
-    const points = pointsRef.current;
-    return () => {
-      if (points) disposeObject3D(points);
-    };
-  }, []);
-
   const isLight = config.themeMode > 0.5;
   const dustBlendingKey = `${isLight ? "light" : hdr ? "hdr" : "add"}`;
+
+  // Dispose replaced BufferGeometry or ShaderMaterial cleanly on key changes and unmount
+  useEffect(() => {
+    const geo = geoRef.current;
+    return () => {
+      geo?.dispose();
+    };
+  }, [attributes.count]);
+
+  useEffect(() => {
+    const mat = matRef.current;
+    return () => {
+      if (mat) disposeMaterial(mat);
+    };
+  }, [dustBlendingKey]);
+
   const dustBlending = isLight
     ? { blending: THREE.NormalBlending }
     : hdr
@@ -110,7 +130,7 @@ export function DustField({
 
   return (
     <points ref={pointsRef} frustumCulled={false}>
-      <bufferGeometry key={attributes.count}>
+      <bufferGeometry ref={geoRef} key={attributes.count}>
         <bufferAttribute attach="attributes-position" args={[attributes.positions, 3]} />
         <bufferAttribute attach="attributes-aRadius" args={[attributes.aRadius, 1]} />
         <bufferAttribute attach="attributes-aAngle" args={[attributes.aAngle, 1]} />
@@ -123,6 +143,7 @@ export function DustField({
         <bufferAttribute attach="attributes-aTrail" args={[attributes.aTrail, 1]} />
       </bufferGeometry>
       <shaderMaterial
+        ref={matRef}
         key={dustBlendingKey}
         vertexShader={dustVertex}
         fragmentShader={dustFragment}

@@ -4,10 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
+  createAdaptiveQualityState,
   introSpinRate,
   resolveFraming,
   scrollFade,
   shadowFade,
+  stepAdaptiveQuality,
   type BlackHoleConfig,
   type QualityPreset,
 } from "./config";
@@ -76,20 +78,31 @@ export function BlackHoleScene({
   const pointerTarget = useRef({ x: 0, y: 0 });
   const pointer = useRef({ x: 0, y: 0 });
   const scroll = useRef<ScrollState>({ pageProgress: 0, heroProgress: 0 });
+  const bloomScaleRef = useRef(quality.bloomScale);
 
-  // Layout breakpoints follow the viewport. The canvas is often ~15px narrower
-  // because of the scrollbar, which would otherwise drop 1024px screens into
-  // the centred tablet framing and park the hole on the heading.
+  // Layout breakpoints follow the viewport. Throttled via rAF so window drags
+  // never trigger bursts of render-target reallocations.
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? size.width : window.innerWidth,
     height: typeof window === "undefined" ? size.height : window.innerHeight,
   }));
   useEffect(() => {
-    const update = () =>
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    let rafId = 0;
+    const apply = () => {
+      rafId = 0;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setViewport((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+    };
+    const onResize = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(apply);
+    };
+    apply();
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
   const framing = useMemo(
     () => resolveFraming(viewport.width, viewport.height),
@@ -103,12 +116,30 @@ export function BlackHoleScene({
 
   const placeCamera = (introRaw: number) => {
     const dolly = easeOutQuint(introRaw);
-    const distance = config.cameraDistance * framing.distanceScale * (1.38 + (1 - 1.38) * dolly);
+    const t = reducedMotion ? 0 : shared.uTime.value;
+    // Ultra-subtle suspended-in-deep-space drift (incommensurate frequencies, zero on reduced motion)
+    const driftAz =
+      (Math.sin(t * 0.083) * 0.014 + Math.sin(t * 0.041 + 0.9) * 0.008) *
+      (reducedMotion ? 0 : 1);
+    const driftEl =
+      (Math.sin(t * 0.067 + 1.3) * 0.009 + Math.cos(t * 0.037) * 0.005) *
+      (reducedMotion ? 0 : 1);
+    const driftRoll = Math.sin(t * 0.053 + 2.4) * 0.005 * (reducedMotion ? 0 : 1);
+    const driftDist = 1 + Math.sin(t * 0.059 + 0.4) * 0.012 * (reducedMotion ? 0 : 1);
+
+    const distance =
+      config.cameraDistance *
+      framing.distanceScale *
+      driftDist *
+      (1.38 + (1 - 1.38) * dolly);
     const strength = reducedMotion ? 0 : config.parallaxStrength;
     const elevation =
-      config.cameraElevation * (1.6 + (1 - 1.6) * dolly) + pointer.current.y * 0.035 * strength;
-    const azimuth = config.cameraAzimuth + pointer.current.x * 0.07 * strength;
-    const roll = config.cameraRoll + pointer.current.x * 0.012 * strength;
+      config.cameraElevation * (1.6 + (1 - 1.6) * dolly) +
+      pointer.current.y * 0.038 * strength +
+      driftEl;
+    const azimuth =
+      config.cameraAzimuth + pointer.current.x * 0.075 * strength + driftAz;
+    const roll = config.cameraRoll + pointer.current.x * 0.014 * strength + driftRoll;
 
     camera.position.set(
       distance * Math.cos(elevation) * Math.sin(azimuth),
@@ -241,49 +272,56 @@ export function BlackHoleScene({
         reducedMotion={reducedMotion}
         hdr={floatSupport}
       />
-      {floatSupport && <BloomPipeline config={config} quality={quality} />}
+      {floatSupport && (
+        <BloomPipeline config={config} quality={quality} bloomScaleRef={bloomScaleRef} />
+      )}
       {!reducedMotion && (
-        <AdaptiveResolution minDpr={quality.minPixelRatio} onStepDown={onDprStepDown} />
+        <AdaptiveQualityController
+          minDpr={quality.minPixelRatio}
+          initialBloomScale={quality.bloomScale}
+          bloomScaleRef={bloomScaleRef}
+          onDprChange={onDprStepDown}
+        />
       )}
     </SceneUniformsContext.Provider>
   );
 }
 
 /**
- * Steps the render resolution down when frame time stays above ~22 ms.
- * Never steps back up, so quality does not oscillate. The host owns the dpr
- * value, because the Canvas re-applies its dpr prop on every re-render.
+ * Lightweight frame-time controller with hysteresis and capped recovery.
+ * Sheds bloom resolution first (zero canvas resize), then DPR, and only
+ * recovers gradually when sustained frame times drop well below 60 Hz.
  */
-function AdaptiveResolution({
+function AdaptiveQualityController({
   minDpr,
-  onStepDown,
+  initialBloomScale,
+  bloomScaleRef,
+  onDprChange,
 }: {
   minDpr: number;
-  onStepDown: (dpr: number) => void;
+  initialBloomScale: number;
+  bloomScaleRef: { current: number };
+  onDprChange: (dpr: number) => void;
 }) {
-  const stats = useRef({ frames: 0, time: 0, strikes: 0, warmup: 0 });
+  const initialDprRef = useRef<number | null>(null);
+  const stateRef = useRef<ReturnType<typeof createAdaptiveQualityState> | null>(null);
 
   useFrame((state, delta) => {
-    // Ignore hitches from tab switches and shader compilation
-    if (delta > 0.25) return;
-    const s = stats.current;
-    s.warmup += delta;
-    // The first seconds include shader compile and the intro dolly
-    if (s.warmup < 3) return;
-    s.frames += 1;
-    s.time += delta;
-    if (s.frames < 90) return;
+    if (initialDprRef.current === null || !stateRef.current) {
+      initialDprRef.current = state.viewport.dpr;
+      stateRef.current = createAdaptiveQualityState(state.viewport.dpr, initialBloomScale);
+    }
 
-    const average = s.time / s.frames;
-    s.frames = 0;
-    s.time = 0;
-    s.strikes = average > 1 / 45 ? s.strikes + 1 : 0;
-    if (s.strikes < 2) return;
+    const next = stepAdaptiveQuality(stateRef.current, delta, {
+      initialDpr: initialDprRef.current,
+      minDpr,
+      initialBloomScale,
+      minBloomScale: 0.5,
+    });
+    if (!next) return;
 
-    s.strikes = 0;
-    const current = state.viewport.dpr;
-    const next = Math.max(minDpr, Math.round(current * 0.8 * 100) / 100);
-    if (next < current) onStepDown(next);
+    bloomScaleRef.current = next.bloomScale;
+    if (next.dpr !== state.viewport.dpr) onDprChange(next.dpr);
   });
 
   return null;

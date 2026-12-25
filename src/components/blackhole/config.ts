@@ -69,7 +69,7 @@ export const DEFAULT_BLACK_HOLE_CONFIG: BlackHoleConfig = {
   animationSpeed: 1.0,
   introDuration: 3.6,
   glowIntensity: 1.0,
-  exposure: 1.15,
+  exposure: 1.12,
   particleSize: 1.0,
   mouseInfluence: 1.0,
   parallaxStrength: 1.0,
@@ -106,31 +106,35 @@ export type QualityPreset = {
   minPixelRatio: number;
   /** Dark-theme HDR bloom: number of downsample levels (0 disables the chain) */
   bloomMips: number;
+  /** Resolution multiplier for the base bloom mip relative to half-res (0.5–1.0) */
+  bloomScale: number;
   /** How strongly the bloom is added back during compositing */
   bloomStrength: number;
 };
 
 export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
   high: {
-    maxSteps: 110,
+    maxSteps: 120,
     noiseOctaves: 4,
     diskDustCount: 7000,
     haloDustCount: 2600,
     pixelRatioLimit: 1.5,
     minPixelRatio: 0.75,
     bloomMips: 6,
+    bloomScale: 1.0,
     // Applied after dividing by the level count, so tiers stay equally bright
-    bloomStrength: 1.15,
+    bloomStrength: 1.12,
   },
   medium: {
-    maxSteps: 84,
+    maxSteps: 90,
     noiseOctaves: 3,
     diskDustCount: 4200,
     haloDustCount: 1600,
     pixelRatioLimit: 1.25,
     minPixelRatio: 0.7,
     bloomMips: 5,
-    bloomStrength: 1.15,
+    bloomScale: 0.75,
+    bloomStrength: 1.08,
   },
   low: {
     maxSteps: 64,
@@ -140,7 +144,8 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
     pixelRatioLimit: 1.0,
     minPixelRatio: 0.6,
     bloomMips: 4,
-    bloomStrength: 1.15,
+    bloomScale: 0.5,
+    bloomStrength: 1.05,
   },
 };
 
@@ -148,26 +153,175 @@ export type DeviceProfile = {
   width: number;
   deviceMemory?: number;
   hardwareConcurrency?: number;
+  /** True when the browser reports a software rasterizer (e.g. SwiftShader/llvmpipe) */
+  softwareRenderer?: boolean;
 };
 
 export function resolveQualityTier({
   width,
   deviceMemory = 8,
   hardwareConcurrency = 8,
+  softwareRenderer = false,
 }: DeviceProfile): QualityTier {
-  if (width < 768 || deviceMemory <= 2) return "low";
+  if (softwareRenderer || width < 768 || deviceMemory <= 2) return "low";
   if (width < 1024 || deviceMemory <= 4 || hardwareConcurrency <= 4) return "medium";
   return "high";
 }
 
-export function readDeviceProfile(): DeviceProfile {
-  if (typeof window === "undefined") return { width: 1280 };
+export function readDeviceProfile(softwareRenderer = false): DeviceProfile {
+  if (typeof window === "undefined") return { width: 1280, softwareRenderer };
   const nav = navigator as Navigator & { deviceMemory?: number };
   return {
     width: window.innerWidth,
     deviceMemory: nav.deviceMemory,
     hardwareConcurrency: nav.hardwareConcurrency,
+    softwareRenderer,
   };
+}
+
+/* ── Adaptive quality controller (pure state machine with hysteresis) ─── */
+
+export type AdaptiveQualityState = {
+  emaMs: number;
+  windowFrames: number;
+  windowTimeSec: number;
+  slowWindows: number;
+  fastWindows: number;
+  warmupSec: number;
+  cooldownSec: number;
+  upgrades: number;
+  bloomScale: number;
+  dpr: number;
+};
+
+export type AdaptiveQualityLimits = {
+  initialDpr: number;
+  minDpr: number;
+  initialBloomScale: number;
+  minBloomScale: number;
+  /** Step down when sustained average exceeds ~44 FPS budget */
+  downThresholdMs?: number;
+  /** Recover gradually only when well below 60 Hz budget to avoid oscillation */
+  upThresholdMs?: number;
+  windowSize?: number;
+  maxUpgrades?: number;
+  warmupSec?: number;
+  cooldownSec?: number;
+};
+
+export function createAdaptiveQualityState(
+  initialDpr: number,
+  initialBloomScale: number
+): AdaptiveQualityState {
+  return {
+    emaMs: 16.67,
+    windowFrames: 0,
+    windowTimeSec: 0,
+    slowWindows: 0,
+    fastWindows: 0,
+    warmupSec: 0,
+    cooldownSec: 0,
+    upgrades: 0,
+    bloomScale: initialBloomScale,
+    dpr: initialDpr,
+  };
+}
+
+/**
+ * Feeds one frame delta into the adaptive quality state machine.
+ * Returns updated dpr/bloomScale when a transition triggers, else null.
+ * Sheds bloom resolution first (zero canvas resize), then DPR, and caps
+ * upward recoveries so quality cannot ping-pong on borderline hardware.
+ */
+export function stepAdaptiveQuality(
+  state: AdaptiveQualityState,
+  deltaSec: number,
+  limits: AdaptiveQualityLimits
+): { dpr: number; bloomScale: number } | null {
+  // Ignore tab-resume, GC, and shader-compile hitches
+  if (deltaSec <= 0 || deltaSec > 0.2) return null;
+
+  state.warmupSec += deltaSec;
+  const warmup = limits.warmupSec ?? 2.5;
+  if (state.warmupSec < warmup) return null;
+
+  if (state.cooldownSec > 0) {
+    state.cooldownSec -= deltaSec;
+    return null;
+  }
+
+  const dtMs = deltaSec * 1000;
+  state.emaMs = state.emaMs * 0.9 + dtMs * 0.1;
+  state.windowFrames += 1;
+  state.windowTimeSec += deltaSec;
+
+  const windowSize = limits.windowSize ?? 60;
+  if (state.windowFrames < windowSize) return null;
+
+  const avgMs = (state.windowTimeSec / state.windowFrames) * 1000;
+  const metricMs = Math.max(avgMs, state.emaMs * 0.85 + avgMs * 0.15);
+  state.windowFrames = 0;
+  state.windowTimeSec = 0;
+
+  const downMs = limits.downThresholdMs ?? 22.5;
+  const upMs = limits.upThresholdMs ?? 13.5;
+  const cooldown = limits.cooldownSec ?? 2.5;
+  const maxUpgrades = limits.maxUpgrades ?? 2;
+
+  if (metricMs > downMs) {
+    state.slowWindows += 1;
+    state.fastWindows = 0;
+    if (state.slowWindows < 2) return null;
+    state.slowWindows = 0;
+
+    // 1. First shed bloom resolution (soft, imperceptible fill-rate win)
+    if (state.bloomScale > limits.minBloomScale + 0.01) {
+      state.bloomScale = Math.max(
+        limits.minBloomScale,
+        Math.round((state.bloomScale - 0.25) * 100) / 100
+      );
+      state.cooldownSec = cooldown;
+      return { dpr: state.dpr, bloomScale: state.bloomScale };
+    }
+
+    // 2. Then step render pixel ratio down
+    const nextDpr = Math.max(limits.minDpr, Math.round(state.dpr * 0.85 * 100) / 100);
+    if (nextDpr < state.dpr) {
+      state.dpr = nextDpr;
+      state.cooldownSec = cooldown;
+      return { dpr: state.dpr, bloomScale: state.bloomScale };
+    }
+    return null;
+  }
+
+  if (metricMs < upMs && state.upgrades < maxUpgrades) {
+    state.fastWindows += 1;
+    state.slowWindows = 0;
+    if (state.fastWindows < 4) return null;
+    state.fastWindows = 0;
+
+    if (state.dpr < limits.initialDpr - 0.01) {
+      state.dpr = Math.min(limits.initialDpr, Math.round((state.dpr + 0.1) * 100) / 100);
+      state.upgrades += 1;
+      state.cooldownSec = cooldown * 1.5;
+      return { dpr: state.dpr, bloomScale: state.bloomScale };
+    }
+
+    if (state.bloomScale < limits.initialBloomScale - 0.01) {
+      state.bloomScale = Math.min(
+        limits.initialBloomScale,
+        Math.round((state.bloomScale + 0.25) * 100) / 100
+      );
+      state.upgrades += 1;
+      state.cooldownSec = cooldown * 1.5;
+      return { dpr: state.dpr, bloomScale: state.bloomScale };
+    }
+    return null;
+  }
+
+  state.slowWindows = 0;
+  state.fastWindows = 0;
+  return null;
 }
 
 /* ── Responsive framing ────────────────────────────────────────────────── */
