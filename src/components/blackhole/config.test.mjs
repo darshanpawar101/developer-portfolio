@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   DEFAULT_BLACK_HOLE_CONFIG,
+  FLOW_PERIODS,
   QUALITY_PRESETS,
   SCHWARZSCHILD,
   createAdaptiveQualityState,
+  flowCrossfade,
   introSpinRate,
   resolveConfig,
   resolveFraming,
@@ -159,6 +161,61 @@ describe("introSpinRate", () => {
     }
   });
 });
+
+describe("FLOW_PERIODS", () => {
+  it("uses positive flow periods", () => {
+    assert.ok(FLOW_PERIODS.disk > 0);
+    assert.ok(FLOW_PERIODS.stream > 0);
+  });
+});
+
+for (const [name, period] of Object.entries(FLOW_PERIODS)) {
+  describe(`flowCrossfade (${name})`, () => {
+    const times = Array.from({ length: 401 }, (_, i) => (i / 400) * period * 3);
+
+    it("keeps the blend weight in [0, 1]", () => {
+      for (const t of times) {
+        const w = flowCrossfade(t, period)[2];
+        assert.ok(w >= 0 && w <= 1);
+      }
+    });
+
+    it("gives each noise copy zero weight at the instant its shear age resets", () => {
+      const [f1, , w] = flowCrossfade(0, period);
+      assert.equal(f1, 0);
+      assert.equal(w, 0);
+      const [, f2, wHalf] = flowCrossfade(period / 2, period);
+      assert.equal(f2, 0);
+      assert.ok(Math.abs(wHalf - 1) < 1e-12);
+    });
+
+    it("keeps both shear ages in [0, 1) and half a period apart", () => {
+      for (const t of times) {
+        const [f1, f2] = flowCrossfade(t, period);
+        assert.ok(f1 >= 0 && f1 < 1);
+        assert.ok(f2 >= 0 && f2 < 1);
+        const gap = (f2 - f1 + 1) % 1;
+        assert.ok(Math.abs(gap - 0.5) < 1e-9);
+      }
+    });
+
+    it("changes the blend weight continuously, including across age resets", () => {
+      for (let i = 1; i < times.length; i++) {
+        const a = flowCrossfade(times[i - 1], period)[2];
+        const b = flowCrossfade(times[i], period)[2];
+        assert.ok(Math.abs(b - a) < 0.05);
+      }
+    });
+
+    it("normalises the blend so noise contrast stays constant", () => {
+      for (const t of times) {
+        const [, , w, norm] = flowCrossfade(t, period);
+        const amplitude = norm * Math.sqrt(w * w + (1 - w) * (1 - w));
+        assert.ok(Math.abs(amplitude - 1) < 1e-9);
+      }
+    });
+  });
+}
 
 describe("scrollFade", () => {
   it("keeps the full base fade while the hero is in view", () => {

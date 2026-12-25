@@ -3,23 +3,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { BlackHoleConfig, QualityPreset } from "./config";
+import { FLOW_PERIODS, flowCrossfade, type BlackHoleConfig, type QualityPreset } from "./config";
 import { createFullscreenTriangle } from "./geometry";
 import { coreVertex, coreFragment } from "./shaders";
 import { disposeMaterial } from "./dispose";
 import { useSceneUniforms } from "./timeContext";
 
-const FLOW_PERIOD = 14.0;
-const STREAM_FLOW_PERIOD = 18.9;
-const TAU = Math.PI * 2;
-
 function writeFlow(out: THREE.Vector4, spinTime: number, period: number) {
-  const s = spinTime / period;
-  const f1 = s - Math.floor(s);
-  const f2 = s + 0.5 - Math.floor(s + 0.5);
-  const w = 0.5 - 0.5 * Math.cos(TAU * f1);
-  const denom = Math.max(w * w + (1 - w) * (1 - w), 1e-4);
-  out.set(f1, f2, w, 1 / Math.sqrt(denom));
+  out.fromArray(flowCrossfade(spinTime, period));
 }
 
 /**
@@ -111,8 +102,8 @@ export function BlackHoleCore({
     const spin = shared.uSpinTime.value;
     if (spin !== lastSpinRef.current) {
       lastSpinRef.current = spin;
-      writeFlow(uniforms.uFlow.value, spin, FLOW_PERIOD);
-      writeFlow(uniforms.uStreamFlow.value, spin, STREAM_FLOW_PERIOD);
+      writeFlow(uniforms.uFlow.value, spin, FLOW_PERIODS.disk);
+      writeFlow(uniforms.uStreamFlow.value, spin, FLOW_PERIODS.stream);
     }
   });
 

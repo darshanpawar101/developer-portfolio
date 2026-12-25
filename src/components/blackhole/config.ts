@@ -23,6 +23,34 @@ export const SCHWARZSCHILD = {
   criticalImpact: (3 * Math.sqrt(3)) / 2,
 } as const;
 
+/**
+ * Seconds before the Keplerian-sheared noise is re-seeded. Shear winds the
+ * pattern tighter with age, so short periods keep turbulence from collapsing
+ * into concentric grooves. Two copies half a period apart crossfade seamlessly.
+ */
+export const FLOW_PERIODS = {
+  disk: 8.0,
+  stream: 11.0,
+} as const;
+
+/**
+ * Crossfade state for two half-period-offset copies of a sheared flow field.
+ * Returns [age1, age2, weight1, varianceNorm]: each copy's weight is zero at the
+ * instant its age wraps to 0, so the reset is never visible, and varianceNorm
+ * keeps the blended noise contrast constant.
+ */
+export function flowCrossfade(
+  spinTime: number,
+  period: number
+): [number, number, number, number] {
+  const s = spinTime / period;
+  const f1 = s - Math.floor(s);
+  const f2 = s + 0.5 - Math.floor(s + 0.5);
+  const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * f1);
+  const denom = Math.max(w * w + (1 - w) * (1 - w), 1e-4);
+  return [f1, f2, w, 1 / Math.sqrt(denom)];
+}
+
 export type BlackHoleConfig = {
   /** Inner edge of the accretion disk (ISCO) */
   diskInnerRadius: number;
@@ -116,7 +144,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
   high: {
     maxSteps: 120,
     noiseOctaves: 4,
-    diskDustCount: 7000,
+    diskDustCount: 5200,
     haloDustCount: 2600,
     pixelRatioLimit: 1.5,
     minPixelRatio: 0.75,
@@ -128,7 +156,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
   medium: {
     maxSteps: 90,
     noiseOctaves: 3,
-    diskDustCount: 4200,
+    diskDustCount: 3200,
     haloDustCount: 1600,
     pixelRatioLimit: 1.25,
     minPixelRatio: 0.7,
@@ -139,7 +167,7 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPreset> = {
   low: {
     maxSteps: 64,
     noiseOctaves: 2,
-    diskDustCount: 2000,
+    diskDustCount: 1500,
     haloDustCount: 800,
     pixelRatioLimit: 1.0,
     minPixelRatio: 0.6,

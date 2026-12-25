@@ -15,7 +15,7 @@
  * organic outer blue/cyan/violet tidal streams.
  */
 
-import { SCHWARZSCHILD } from "./config";
+import { FLOW_PERIODS, SCHWARZSCHILD } from "./config";
 
 const glslFloat = (x: number) => x.toFixed(6);
 
@@ -240,9 +240,18 @@ varying vec3 vDir;
 // Outer ionized tidal stream optical depth & emission scales (delicate airy wisps)
 #define RING_TAU 0.024
 #define RING_EMISSION 2.65
-// Precomputed Keplerian flow periods (matched on CPU in BlackHoleCore)
-#define FLOW_PERIOD 14.0
-#define STREAM_FLOW_PERIOD 18.9
+// Keplerian flow periods, shared with the CPU crossfade in BlackHoleCore
+#define FLOW_PERIOD ${glslFloat(FLOW_PERIODS.disk)}
+#define STREAM_FLOW_PERIOD ${glslFloat(FLOW_PERIODS.stream)}
+// Measured means of snoise-derived terms, substituted for layers finer than a pixel:
+// (1 - |n|)^2 for ridged octaves, smoothstep(-0.2, 0.85, n) for the fine filaments,
+// and the value of 1 - |n| whose cube / 3.5th power matches the wisp and tendril means
+#define RIDGE_MEAN 0.52
+#define FINE_SHAPE_MEAN 0.24
+#define WISP_RIDGE_MEAN 0.75
+// Log-spiral winding of the broad billows and the tight filament arms
+#define PITCH_BROAD 1.6
+#define PITCH_TIGHT 2.4
 
 ${GLSL_PHYSICS}
 ${GLSL_NOISE}
@@ -261,11 +270,22 @@ float hash13(vec3 p) {
   return fract((p.x + p.y) * p.z);
 }
 
-float ridged(vec3 p) {
+/* Weight for a polar noise layer: 1 while its features span several pixels,
+   0 once they shrink below one. px is the pixel footprint divided by radius,
+   freq the layer's angular frequency and pitch its log-spiral winding, so
+   px * freq * (1 + pitch) is the footprint measured in noise-space units. */
+float detailWeight(float px, float freq, float pitch) {
+  return 1.0 - smoothstep(0.18, 0.5, px * freq * (1.0 + pitch));
+}
+
+float ridged(vec3 p, float detail) {
   float n0 = 1.0 - abs(snoise(p));
-  p = p * 2.18 + vec3(4.3, 1.9, 6.7);
-  float n1 = 1.0 - abs(snoise(p));
-  return (0.55 * n0 * n0 + 0.275 * n1 * n1) * 1.212121;
+  float n1sq = RIDGE_MEAN;
+  if (detail > 0.0) {
+    float n1 = 1.0 - abs(snoise(p * 2.18 + vec3(4.3, 1.9, 6.7)));
+    n1sq = mix(RIDGE_MEAN, n1 * n1, detail);
+  }
+  return (0.55 * n0 * n0 + 0.275 * n1sq) * 1.212121;
 }
 
 float maxc(vec3 c) { return max(c.r, max(c.g, c.b)); }
@@ -294,24 +314,27 @@ vec3 bendToward(vec3 pos, vec3 dir, float amount) {
    y = razor-fine ridged luminous filaments
    z = dark magnetic lane contrast
    w = localized swirling hotspots / reconnection flares */
-vec4 plasma(float a, float r, float seedShift) {
+vec4 plasma(float a, float r, float seedShift, float px) {
   float lr = log(max(r, 1.0));
   float inflow = uTime * 0.032;
   float breathe = uTime * 0.014;
 
-  // Dual-pitch spiral arms prevent concentric vinyl-groove rings
-  float sBroad = a + 2.15 * lr + seedShift;
-  float sTight = a + 3.85 * lr - seedShift * 0.6;
+  // Dual-pitch spiral arms prevent concentric vinyl-groove rings. Every layer's
+  // log-radius frequency is kept within ~4x of its across-spiral frequency, so
+  // features read as sheared plasma cells rather than endless concentric strands
+  // (Keplerian shear from the flow adds the remaining elongation over time).
+  float sBroad = a + PITCH_BROAD * lr + seedShift;
+  float sTight = a + PITCH_TIGHT * lr - seedShift * 0.6;
   vec2 csB = vec2(cos(sBroad), sin(sBroad));
   vec2 csT = vec2(cos(sTight), sin(sTight));
 
   // First-stage domain warp driven by turbulent shear
-  vec3 wp1 = vec3(csB * 1.45, lr * 0.95 + inflow * 0.6 + breathe);
+  vec3 wp1 = vec3(csB * 1.45, lr * 2.2 + inflow * 0.6 + breathe);
   vec2 warp = vec2(snoise(wp1), snoise(wp1 + vec3(5.2, 1.3, 2.8)));
 
 #if OCTAVES >= 3
   // Second-stage nested warp creates organic Kelvin-Helmholtz eddies with 1 snoise
-  vec3 wp2 = vec3(csT * 1.9 + warp * 0.58, lr * 1.45 + inflow * 0.85 - breathe * 0.7);
+  vec3 wp2 = vec3(csT * 1.9 + warp * 0.58, lr * 3.0 + inflow * 0.85 - breathe * 0.7);
   float w2 = snoise(wp2 + vec3(1.9, 6.4, 0.7));
   vec2 warp2 = vec2(w2, -w2 * 0.72 + warp.x * 0.45);
   vec2 totalWarp = warp * 0.42 + warp2 * 0.30;
@@ -320,14 +343,28 @@ vec4 plasma(float a, float r, float seedShift) {
 #endif
 
   // 2-octave macro density (high-frequency filament detail comes from ridged + fine below)
-  vec3 bp = vec3(csB * 2.35 + totalWarp, lr * 1.3 + inflow + totalWarp.x * 0.35);
+  vec3 bp = vec3(csB * 2.35 + totalWarp, lr * 3.0 + inflow + totalWarp.x * 0.35);
   float broad = 0.5 * snoise(bp) + 0.25 * snoise(bp * 2.07 + vec3(1.7, 9.2, 3.1));
 
-  // Crisp glowing filaments & chaotic sheared plasma ribbons
-  float ridgeA = ridged(vec3(csT * 3.1 + totalWarp * 1.15, lr * 2.6 + inflow * 1.55));
+  // Crisp glowing filaments & chaotic sheared plasma ribbons. Layers finer than
+  // the pixel footprint fade to their mean, which removes moire on the lensed arcs.
+  float dRidge = detailWeight(px, 3.1, PITCH_TIGHT);
+  float ridgeA = RIDGE_MEAN;
+  if (dRidge > 0.0) {
+    float rA = ridged(vec3(csT * 3.1 + totalWarp * 1.15, lr * 5.0 + inflow * 1.55),
+                      detailWeight(px, 6.76, PITCH_TIGHT));
+    ridgeA = mix(RIDGE_MEAN, rA, dRidge);
+  }
 #if OCTAVES >= 4
-  float fine = snoise(vec3(csT * 6.4 + totalWarp * 0.95, lr * 4.2 + inflow * 2.2));
-  float fil = clamp(ridgeA * 0.78 + smoothstep(-0.2, 0.85, fine) * 0.32, 0.0, 1.0);
+  float dFine = detailWeight(px, 6.4, PITCH_TIGHT);
+  float fine = 0.0;
+  float fineShape = FINE_SHAPE_MEAN;
+  if (dFine > 0.0) {
+    float fineRaw = snoise(vec3(csT * 6.4 + totalWarp * 0.95, lr * 9.0 + inflow * 2.2));
+    fine = fineRaw * dFine;
+    fineShape = mix(FINE_SHAPE_MEAN, smoothstep(-0.2, 0.85, fineRaw), dFine);
+  }
+  float fil = clamp(ridgeA * 0.78 + fineShape * 0.32, 0.0, 1.0);
 #else
   float fine = ridgeA * 2.0 - 1.0;
   float fil = ridgeA;
@@ -337,12 +374,12 @@ vec4 plasma(float a, float r, float seedShift) {
   float lanes = smoothstep(-0.72, 0.16, broad + (fil - 0.5) * 0.42);
 
   // Swirling localized energy hotspots — reuses fine/ridgeA instead of extra 3D snoise
-  float hotRaw = snoise(vec3(csB * 1.85 + totalWarp * 0.8, lr * 1.25 + uTime * 0.028 + 7.3));
+  float hotRaw = snoise(vec3(csB * 1.85 + totalWarp * 0.8, lr * 2.8 + uTime * 0.028 + 7.3));
   float hotPulse = 0.88 + 0.12 * sin(uTime * 0.34 + sBroad * 1.5 + lr * 3.2);
 #if OCTAVES >= 3
-  float hotBase = smoothstep(0.18, 0.82, hotRaw * 0.68 + fine * 0.34);
+  float hotBase = smoothstep(0.34, 0.9, hotRaw * 0.68 + fine * 0.34);
 #else
-  float hotBase = smoothstep(0.20, 0.84, hotRaw);
+  float hotBase = smoothstep(0.36, 0.92, hotRaw);
 #endif
   float hotspot = hotBase * sqrt(hotBase) * hotPulse;
 
@@ -363,7 +400,7 @@ float diskHeight(float r, vec2 dirXZ) {
 
 /* Organic outer ionized tidal streams: electric blue, luminous cyan, violet
    and fading crimson embers seamlessly branching from the outer accretion disk. */
-vec4 sampleOuterStreams(float r, float phi, float g, float slab) {
+vec4 sampleOuterStreams(float r, float phi, float g, float slab, float px) {
   if (uIntro <= 0.45) return vec4(0.0);
 
   float span = max(uRingOuter - uDiskOuter * 0.82, 1.0);
@@ -416,6 +453,8 @@ vec4 sampleOuterStreams(float r, float phi, float g, float slab) {
     ridge = mix(ridge2, ridge1, sw);
   }
 
+  ridge = mix(WISP_RIDGE_MEAN, ridge, detailWeight(px, 5.8, 2.6));
+
   float rWarp = r + wob * 0.72 * (0.4 + 0.6 * u);
   float e1 = (rWarp - uDiskOuter * 1.04) * (1.0 / 0.42);
   float e2 = (rWarp - uDiskOuter * 1.20) * (1.0 / 0.56);
@@ -427,7 +466,7 @@ vec4 sampleOuterStreams(float r, float phi, float g, float slab) {
 
   float wispy = ridge * ridge * ridge;
   // Crisp cosmic dark gaps between delicate ionized filaments
-  float structure = smoothstep(-0.18, 0.76, clump) * (0.28 + 1.45 * wispy);
+  float structure = smoothstep(-0.05, 0.8, clump) * (0.07 + 1.5 * wispy);
   float env = radialEnv * structure;
 
   float t1 = d1 * env * slab * RING_TAU;
@@ -450,7 +489,7 @@ vec4 sampleOuterStreams(float r, float phi, float g, float slab) {
 
 /* Wispy, heavily sheared plunging-region tendrils spiraling from ISCO down
    toward the photon sphere, feathering cleanly into the pitch-black shadow. */
-vec4 samplePlunging(float r, float phi, float g, float slab) {
+vec4 samplePlunging(float r, float phi, float g, float slab, float px) {
   float pMin = R_PHOTON * 1.24;
   if (r < pMin || uIntro <= 0.12) return vec4(0.0);
   float u = clamp((r - pMin) / max(uDiskInner - pMin, 0.1), 0.0, 1.0);
@@ -458,7 +497,8 @@ vec4 samplePlunging(float r, float phi, float g, float slab) {
   float lr = log(max(r, 1.0));
   float swirl = phi - omega * uSpinTime * 0.65 + 4.8 * lr;
   float n = snoise(vec3(vec2(cos(swirl), sin(swirl)) * 3.0, lr * 3.2 - uTime * 0.08));
-  float t1 = 1.0 - abs(n);
+  // Sub-pixel tendrils sparkle; blend toward a smooth mean glow instead
+  float t1 = mix(WISP_RIDGE_MEAN, 1.0 - abs(n), detailWeight(px, 3.0, 4.8));
   float tendrils = t1 * t1 * t1 * sqrt(max(t1, 0.0));
   float mask = smoothstep(0.0, 0.68, u) * (u * u * sqrt(max(u, 0.0)));
   float tau = mask * tendrils * slab * 0.13;
@@ -472,7 +512,7 @@ vec4 samplePlunging(float r, float phi, float g, float slab) {
 /* Emission (rgb) and opacity (a) where a ray passes through the disk slab,
    plunging tendrils, or outer ionized streams. rayDir is backward-traced, so
    photons travel along -rayDir. */
-vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
+vec4 sampleDisk(vec3 p, vec3 rayDir, float r, float footprint) {
   if (r < R_PHOTON * 1.16 || r > uRingOuter) return vec4(0.0);
 
   float phi = atan(p.z, p.x);
@@ -481,9 +521,10 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
   float g = redshiftFactor(r, beta, dot(tangent, -rayDir));
   // Grazing rays cross more plasma, so optical depth scales as 1/|cos i|
   float slab = 1.0 / max(abs(rayDir.y), 0.09);
+  float px = footprint / max(r, 1.0);
 
-  if (r < uDiskInner) return samplePlunging(r, phi, g, slab);
-  if (r > uDiskOuter) return sampleOuterStreams(r, phi, g, slab);
+  if (r < uDiskInner) return samplePlunging(r, phi, g, slab, px);
+  if (r > uDiskOuter) return sampleOuterStreams(r, phi, g, slab, px);
 
   float rn = clamp((r - uDiskInner) / max(uDiskOuter - uDiskInner, 1e-3), 0.0, 1.0);
 
@@ -492,12 +533,12 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
   float w = uFlow.z;
   vec4 n;
   if (w > 0.985) {
-    n = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0);
+    n = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0, px);
   } else if (w < 0.015) {
-    n = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7);
+    n = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7, px);
   } else {
-    vec4 n1 = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0);
-    vec4 n2 = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7);
+    vec4 n1 = plasma(phi - omega * uFlow.x * FLOW_PERIOD, r, 0.0, px);
+    vec4 n2 = plasma(phi - omega * uFlow.y * FLOW_PERIOD + 2.35, r, 3.7, px);
     n = (n1 * w + n2 * (1.0 - w)) * uFlow.w;
   }
 
@@ -506,27 +547,42 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
   float lanes = n.z;
   float hotspot = n.w;
 
-  // Radial density: luminous inner core tapering organically to diffuse outer wisps
-  float innerRamp = smoothstep(0.0, 0.115, rn);
+  // Radial density: luminous inner core tapering organically to diffuse outer wisps.
+  // Broad billows carry the mass; filaments thin out and break where billows do.
+  float innerRamp = smoothstep(0.0, 0.09, rn);
   float outerEdge = 1.0 - smoothstep(0.38, 1.0, rn);
+  float billow = smoothstep(-0.55, 0.6, broad);
   float fil2 = fil * fil;
-  float filamentBody = 0.14 + 1.55 * (fil2 * sqrt(max(fil, 0.0))) + 0.72 * hotspot;
-  float density = innerRamp * outerEdge * sqrt(uDiskInner / max(r, uDiskInner)) * filamentBody * (0.12 + 0.94 * lanes);
+  float strands = fil2 * sqrt(max(fil, 0.0)) * mix(0.3, 1.0, billow);
+  float filamentBody = 0.2 + 0.7 * billow + 1.1 * strands + 0.62 * hotspot;
+  float density = innerRamp * outerEdge * sqrt(uDiskInner / max(r, uDiskInner)) * filamentBody * (0.1 + 0.9 * lanes);
 
   // Local dissipation: crisp contrast between dark crimson troughs & white-hot filaments
-  float heat = (0.50 + 0.78 * fil + 0.18 * broad) * (1.0 + 0.85 * hotspot);
+  float heat = (0.5 + 0.34 * billow + 0.55 * fil) * (1.0 + 0.85 * hotspot);
   float pulse = 0.94 + 0.06 * sin(uTime * 0.42 + rn * 5.0 + phi);
-  float tEmit = diskTemperature(r, uDiskInner) * sqrt(sqrt(max(heat, 0.04))) * pulse;
+  // Colour temperature holds its peak inward of r_peak, so the inner rim burns
+  // hottest while innerRamp still feathers its opacity into the plunging region
+  float tEmit = diskTemperature(max(r, uDiskInner * (49.0 / 36.0)), uDiskInner)
+              * sqrt(sqrt(max(heat, 0.04))) * pulse;
 
-  // Organic cool ionization bleeds into outer filaments & dark-lane shoulders
+  // Organic cool ionization bleeds into outer filaments & dark-lane shoulders,
+  // and electric blue / violet glows faintly in the lanes between hot strands
   float ionPhase = clamp(0.18 + 0.85 * smoothstep(0.38, 1.0, rn) + 0.26 * broad - 0.16 * fil, 0.0, 1.0);
   float ionAmt = smoothstep(0.46, 0.98, rn) * (0.18 + 0.46 * (1.0 - fil) + 0.20 * max(-broad, 0.0));
   ionAmt += smoothstep(0.68, 0.98, rn) * smoothstep(0.58, 0.92, fil) * 0.16;
+  ionAmt += (1.0 - lanes) * smoothstep(0.2, 0.72, rn) * 0.3;
 
-  vec3 col = accretionColor(g * tEmit, rn, ionPhase, ionAmt, hotspot, g);
+  // Doppler shifts colour less than brightness, so the approaching side stays
+  // gold with white-hot strands rather than a uniform cream wash. The outer
+  // disc grades a little cooler than its emission so it settles into crimson.
+  float gCol = pow(max(g, 1e-3), 0.62) * (1.0 - 0.3 * smoothstep(0.3, 1.0, rn));
+  vec3 col = accretionColor(gCol * tEmit, rn, ionPhase, ionAmt, hotspot, g);
 
+  // Soft-compress g^3 beaming above 1 so filament contrast survives on the bright side
+  float beam = g * g * g;
+  if (beam > 1.0) beam = beam * 1.3 / (1.0 + 0.3 * beam);
   float tE2 = tEmit * tEmit;
-  float source = (tE2 * tE2) * (g * g * g) * DISK_EMISSION * (0.82 + 0.58 * fil2);
+  float source = (tE2 * tE2) * beam * DISK_EMISSION * (0.82 + 0.58 * fil2);
   float coverage = 1.0 - exp(-DISK_TAU * density * slab);
 
   // Intro: disk ignites at the ISCO and unrolls outward
@@ -535,7 +591,7 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
 
   // Overlap seamlessly into the delicate outer ionized tidal streams
   if (r > uDiskOuter * 0.86) {
-    vec4 outer = sampleOuterStreams(r, phi, g, slab);
+    vec4 outer = sampleOuterStreams(r, phi, g, slab, px);
     float oA = outer.a * (1.0 - mainDisk.a * 0.78);
     mainDisk.rgb += outer.rgb * (1.0 - mainDisk.a * 0.62);
     mainDisk.a = min(1.0, mainDisk.a + oA);
@@ -543,9 +599,23 @@ vec4 sampleDisk(vec3 p, vec3 rayDir, float r) {
   return mainDisk;
 }
 
-/* 3-layer gravitationally lensed starfield with realistic spectral colors */
-vec3 starField(vec3 d) {
+/* 3-layer gravitationally lensed starfield with realistic spectral colors.
+   Stars are point sources, so each is drawn as a round screen-space Gaussian:
+   its sky offset maps back to pixels through the least-squares inverse of the
+   lens Jacobian (dX, dY = sky direction change per pixel), and its brightness
+   scales with the lens magnification. Sampling the stretched sky directly
+   would smear stars into tangential dashes. */
+vec3 starField(vec3 d, vec3 dX, vec3 dY) {
   vec3 col = vec3(0.0);
+  float a11 = dot(dX, dX);
+  float a12 = dot(dX, dY);
+  float a22 = dot(dY, dY);
+  float det = a11 * a22 - a12 * a12;
+  float pa2 = uPixelAngle * uPixelAngle;
+  if (det < pa2 * pa2 * 1e-6) return col;
+  float invDet = 1.0 / det;
+  // Unlensed sky solid angle per pixel over the lensed one
+  float magnification = min(pa2 * inversesqrt(det), 4.0);
 #if OCTAVES >= 3
   const int LAYERS = 3;
 #else
@@ -559,10 +629,13 @@ vec3 starField(vec3 d) {
     float h = hash13(id + float(layer) * 23.7);
     if (h < threshold) continue;
     vec3 star = id + 0.18 + 0.64 * vec3(hash13(id + 1.3), hash13(id + 7.1), hash13(id + 3.7));
-    float dist = length(p - star);
+    vec3 skyOffset = (p - star) / scale;
+    vec2 b = vec2(dot(dX, skyOffset), dot(dY, skyOffset));
+    vec2 offsetPx = vec2(a22 * b.x - a12 * b.y, a11 * b.y - a12 * b.x) * invDet;
     // Clamp sigma >= pixel footprint so stars stay rock-steady during drift
     float sigma = max(0.045, uPixelAngle * scale * 0.72);
-    float energy = min(1.0, 0.058 / sigma);
+    float sigmaPx = sigma / (scale * uPixelAngle);
+    float energy = min(1.0, 0.058 / sigma) * magnification;
     float mg = max((h - threshold) / (1.0 - threshold), 0.0);
     float mag = mg * mg;
     float twinkle = 0.84 + 0.16 * sin(uTime * (0.55 + h * 1.9) + h * 47.0);
@@ -572,7 +645,11 @@ vec3 starField(vec3 d) {
     tint = mix(tint, vec3(1.0, 0.86, 0.64), smoothstep(0.45, 0.82, spec));
     tint = mix(tint, vec3(1.0, 0.66, 0.48), smoothstep(0.82, 1.0, spec));
     float boost = layer == 0 ? 2.6 : (layer == 1 ? 1.85 : 1.15);
-    col += tint * exp(-dist * dist / (sigma * sigma)) * (0.28 + boost * mag) * twinkle * energy;
+    // Stars sit at random depths in their cell; only those near the sky sphere show,
+    // which keeps the field sparse and is unaffected by lensing
+    float depthCell = dot(p - star, d);
+    float profile = exp(-dot(offsetPx, offsetPx) / (sigmaPx * sigmaPx) - depthCell * depthCell / (sigma * sigma));
+    col += tint * profile * (0.28 + boost * mag) * twinkle * energy;
   }
   return col;
 }
@@ -651,6 +728,8 @@ void main() {
     float r = r2 * invR;
     float invR2 = invR * invR;
     vec3 acc = -1.5 * h2 * p * (invR2 * invR2 * invR);
+    // Affine path length from the camera; scales the beam's pixel footprint
+    float travel = tEnter;
 
     for (int i = 0; i < MAX_STEPS; i++) {
       // Curvature-aware step: razor-tight near the photon sphere (r <= 4.2),
@@ -668,16 +747,28 @@ void main() {
 
       // Sample every midplane crossing for primary, far-side lensed arch & higher-order images
       if (p.y * pn.y <= 0.0 && abs(p.y - pn.y) > 1e-6) {
-        float tHit = clamp(p.y / (p.y - pn.y), 0.0, 1.0);
-        vec3 hit = mix(p, pn, tHit);
+        // One Newton step on the Verlet parabola y(τ) = p.y + v.y τ + ½ a.y τ²
+        // moves the crossing onto the curved ray instead of the chord between steps
+        float tau = dt * clamp(p.y / (p.y - pn.y), 0.0, 1.0);
+        float yT = p.y + (v.y + 0.5 * acc.y * tau) * tau;
+        float dyT = v.y + acc.y * tau;
+        dyT = abs(dyT) < 1e-4 ? (dyT < 0.0 ? -1e-4 : 1e-4) : dyT;
+        tau = clamp(tau - yT / dyT, 0.0, dt);
+        vec3 hit = p + (v + 0.5 * acc * tau) * tau;
         float rh2 = dot(hit.xz, hit.xz);
         if (rh2 > pMinSq && rh2 < rOutSq) {
           float rh = sqrt(rh2);
-          vec3 dir = normalize(mix(v, vn, tHit));
+          vec3 dir = normalize(v + acc * tau);
+          // Beam width grows with distance; strongly bent rays form demagnified
+          // images, and grazing incidence smears the beam across the disk
+          float bend = acos(clamp(dot(rd, dir), -1.0, 1.0));
+          float footprint = uPixelAngle * (travel + tau)
+                          * exp(1.1 * max(bend - 0.5, 0.0))
+                          * inversesqrt(max(abs(dir.y), 0.05));
           // Shift to corrugated slab surface y = h(r, φ) without atan/cos/sin
           float h = diskHeight(rh, hit.xz / rh);
           hit += dir * clamp(h * dir.y / (dir.y * dir.y + 1.2e-3), -1.15, 1.15);
-          vec4 disk = sampleDisk(hit, dir, length(hit.xz));
+          vec4 disk = sampleDisk(hit, dir, length(hit.xz), footprint);
           emit += (1.0 - alpha) * disk.rgb;
           alpha += (1.0 - alpha) * disk.a;
         }
@@ -734,6 +825,7 @@ void main() {
       p = pn;
       r = rn;
       acc = accN;
+      travel += dt;
       if (rn < minR) { minR = rn; minP = pn; }
       if (rn < R_HORIZON * 1.02) { open = false; break; }
       if (rn > uBound && dot(pn, v) > 0.0) break;
@@ -760,8 +852,11 @@ void main() {
     vec3 rimCol = temperatureColor(1.06 + 0.30 * side);
     rimCol = mix(rimCol, vec3(0.76, 0.91, 1.0), smoothstep(0.25, 0.95, side) * 0.32);
     vec3 diffCol = mix(vec3(0.86, 0.28, 0.16), vec3(0.42, 0.56, 1.0), 0.5 + 0.5 * side);
+    // Clumpy disk light feeding the ring makes it uneven along its circumference
+    float clumps = 0.78 + 0.34 * snoise(normalize(minP) * 2.4 + vec3(0.0, uTime * 0.045, 0.0));
     float pulse = 0.94 + 0.06 * sin(uTime * 0.48 + atan(minP.z, minP.x));
-    ring = (rimCol * coreRim + diffCol * haloRim) * (1.0 + 0.48 * side) * (1.0 - alpha * 0.65) * pulse * PHOTON_RING_GAIN;
+    ring = (rimCol * coreRim + diffCol * haloRim) * (1.0 + 0.48 * side) * (1.0 - alpha * 0.65)
+         * pulse * clumps * PHOTON_RING_GAIN;
   }
 
   // Subtle analytic anti-aliased photon highlight hugging the outer shadow edge
@@ -778,13 +873,16 @@ void main() {
   }
 
   // Captured rays carry only foreground plasma light: the singularity stays pure black
-  vec3 light = emit + (haze * (1.0 - shadow * 0.92) + hazeFront + ring) * uGlow * introGlow;
+  vec3 light = emit + (haze * (1.0 - shadow * 0.97) + hazeFront + ring) * uGlow * introGlow;
 
   if (uThemeMode < 0.5) {
+    // Derivatives must be taken in uniform control flow, before the branches below
+    vec3 skyDx = dFdx(outDir);
+    vec3 skyDy = dFdy(outDir);
     if (open) {
       float pass = (1.0 - alpha) * (1.0 - shadow);
       if (pass > 0.01) {
-        light += (starField(outDir) + nebula(outDir)) * pass;
+        light += (starField(outDir, skyDx, skyDy) + nebula(outDir)) * pass;
       }
     }
     if (uHdr > 0.5) {
@@ -1074,7 +1172,9 @@ void main() {
     0.72 + 0.28 * sin(uTime * 0.65 + aPhase * 42.0),
     halo
   );
-  float plunge = mix(smoothstep(2.2, 3.3, r), 1.0, halo);
+  // Disk dust vanishes before its inward drift crosses the ISCO, so no motes
+  // lens into the gap between the disk's inner edge and the shadow
+  float plunge = mix(smoothstep(uDiskInner, uDiskInner * 1.12, r), 1.0, halo);
   float nearFade = smoothstep(3.0, 11.0, depth);
   float farFade = 1.0 - smoothstep(48.0, 78.0, depth);
   float reveal = mix(1.0 - smoothstep(uIntro * 1.3 - 0.25, uIntro * 1.3, rn), 1.0, halo);

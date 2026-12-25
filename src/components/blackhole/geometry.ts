@@ -62,12 +62,14 @@ export function generateDust(
     aTrail: new Float32Array(count),
   };
 
-  const inner = config.diskInnerRadius * 1.15;
+  // Starting clear of the plunging region keeps lensed specks out of the gap
+  // beside the shadow, where they read as noise against the photon ring
+  const inner = config.diskInnerRadius * 1.35;
   const outer = config.ringOuterRadius;
 
   for (let i = 0; i < diskCount; i++) {
     // Denser toward the inner incandescent disk, trailing out through the ionized streams
-    const r = inner + (outer - inner) * Math.pow(rng(), 1.85);
+    const r = inner + (outer - inner) * Math.pow(rng(), 1.5);
     const clumped = rng() < 0.62;
     const arm = Math.floor(rng() * SPIRAL_ARMS);
     const spiralAngle = (arm / SPIRAL_ARMS) * Math.PI * 2 + 1.85 * Math.log(r / inner);
